@@ -1,0 +1,38 @@
+[gd_scene load_steps=3 format=3 uid="uid://d31j4af3drr5c"]
+
+[ext_resource type="Script" uid="uid://w6n6kumsjyka" path="res://scripts/file_card.gd" id="1_4rgfi"]
+[ext_resource type="Texture2D" uid="uid://eo2obdjvp5x5" path="res://assets/fileicon.png" id="1_345sx"]
+
+[node name="FileCard" type="PanelContainer"]
+custom_minimum_size = Vector2(0, 60)
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_4rgfi")
+
+[node name="ContentLayout" type="HBoxContainer" parent="."]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="FileIcon" type="TextureRect" parent="ContentLayout"]
+custom_minimum_size = Vector2(64, 64)
+layout_mode = 2
+texture = ExtResource("1_345sx")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="TextLayout" type="VBoxContainer" parent="ContentLayout"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="FileNameLabel" type="Label" parent="ContentLayout/TextLayout"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+clip_text = true
+
+[node name="FileSizeLabel" type="Label" parent="ContentLayout/TextLayout"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.5609549, 0.5609549, 0.5609549, 1)
+theme_override_font_sizes/font_size = 14

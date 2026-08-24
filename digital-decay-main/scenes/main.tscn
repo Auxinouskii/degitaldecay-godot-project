@@ -1,0 +1,61 @@
+[gd_scene load_steps=5 format=3 uid="uid://cmsptq5fdymf0"]
+
+[ext_resource type="PackedScene" uid="uid://dulsqtqhsedh1" path="res://scenes/Left_IncomingFilesPanel.tscn" id="1_jyhfs"]
+[ext_resource type="PackedScene" uid="uid://d31j4af3drr5c" path="res://scenes/FileCard.tscn" id="2_tbgi4"]
+[ext_resource type="PackedScene" uid="uid://ypakjx4wd2fn" path="res://scenes/Mid_Archive_workspace.tscn" id="3_jyhfs"]
+[ext_resource type="PackedScene" uid="uid://bxhf7eglf47v5" path="res://scenes/Right_StorageNetworkPanel.tscn" id="4_o6xl0"]
+
+[node name="Main_Workstation" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="RootLayout" type="VBoxContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="MainLayout" type="HBoxContainer" parent="RootLayout"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 10
+
+[node name="LeftPanel" type="PanelContainer" parent="RootLayout/MainLayout"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="Left_IncomingFilesPanel" parent="RootLayout/MainLayout/LeftPanel" instance=ExtResource("1_jyhfs")]
+layout_mode = 2
+file_card_scene = ExtResource("2_tbgi4")
+
+[node name="MidPanel" type="PanelContainer" parent="RootLayout/MainLayout"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_stretch_ratio = 2.0
+
+[node name="ArchiveWorkspace" parent="RootLayout/MainLayout/MidPanel" instance=ExtResource("3_jyhfs")]
+layout_mode = 2
+
+[node name="RightPanel" type="PanelContainer" parent="RootLayout/MainLayout"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="BottomBar" type="HBoxContainer" parent="RootLayout"]
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+
+[node name="Right_StorageNetworkPanel" parent="." instance=ExtResource("4_o6xl0")]
+layout_mode = 0
+anchors_preset = 0
+anchor_right = 0.0
+anchor_bottom = 0.0
+offset_left = 50.0
+offset_right = 50.0
+grow_horizontal = 1
+grow_vertical = 1

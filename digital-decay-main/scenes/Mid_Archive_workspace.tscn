@@ -1,0 +1,90 @@
+[gd_scene load_steps=3 format=3 uid="uid://ypakjx4wd2fn"]
+
+[ext_resource type="Script" uid="uid://1r1j0kujt0fk" path="res://scripts/mid_archive_workspace.gd" id="1_xdt7v"]
+[ext_resource type="Texture2D" uid="uid://ccvm5xb3vc44e" path="res://assets/downarror.png" id="2_87gbf"]
+
+[node name="ArchiveWorkspace" type="PanelContainer"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_xdt7v")
+
+[node name="DropZoneUI" type="Control" parent="."]
+layout_mode = 2
+size_flags_horizontal = 4
+size_flags_vertical = 4
+
+[node name="Icon" type="TextureRect" parent="DropZoneUI"]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -91.0
+offset_top = -220.0
+offset_right = 356.0
+offset_bottom = 227.0
+grow_horizontal = 2
+grow_vertical = 2
+scale = Vector2(0.39, 0.39)
+mouse_filter = 2
+texture = ExtResource("2_87gbf")
+
+[node name="DropTextLabel" type="Label" parent="DropZoneUI"]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -71.0
+offset_top = -11.5
+offset_right = 71.0
+offset_bottom = 11.5
+grow_horizontal = 2
+grow_vertical = 2
+text = "Drop Archive Here"
+horizontal_alignment = 1
+
+[node name="InspectorUI" type="VBoxContainer" parent="."]
+visible = false
+layout_mode = 2
+size_flags_horizontal = 4
+size_flags_vertical = 4
+
+[node name="FileTitleLabel" type="Label" parent="InspectorUI"]
+layout_mode = 2
+
+[node name="FileInfoLabel" type="Label" parent="InspectorUI"]
+layout_mode = 2
+
+[node name="ActionsGrid" type="GridContainer" parent="InspectorUI"]
+layout_mode = 2
+
+[node name="Verify" type="Button" parent="InspectorUI/ActionsGrid"]
+layout_mode = 2
+text = "Verify"
+
+[node name="Repair" type="Button" parent="InspectorUI/ActionsGrid"]
+layout_mode = 2
+text = "Repair"
+
+[node name="Convert" type="Button" parent="InspectorUI/ActionsGrid"]
+layout_mode = 2
+text = "Convert"
+
+[node name="Create Backup" type="Button" parent="InspectorUI/ActionsGrid"]
+layout_mode = 2
+text = "Create Backup
+"
+
+[node name="Delete" type="Button" parent="InspectorUI/ActionsGrid"]
+layout_mode = 2
+text = "Delete"
+
+[node name="Storage" type="Button" parent="InspectorUI/ActionsGrid"]
+layout_mode = 2
+text = "Storage"

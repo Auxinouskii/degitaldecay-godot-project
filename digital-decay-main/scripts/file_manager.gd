@@ -5,8 +5,11 @@ signal pending_files_updated(files: Array[FileItem])
 # Signals: Triggered when a file is successfully stored/archived
 signal file_stored(file: FileItem, location_id: String)
 
-# Daily pending files (5 per day)
+# Daily pending files (6 per day)
 var pending_files: Array[FileItem] = []
+
+# Global registered system database (stores every file generated in the game)
+var registered_files: Array[FileItem] = []
 
 # Weekly database (stores files archived by the player, archived once a week)
 var weekly_library: Array[FileItem] = []
@@ -27,12 +30,11 @@ const SAMPLE_FILES = [
 ]
 
 func _ready():
-	# Generate Day 1 data on startup for testing
-	generate_daily_files(5)
+	# Generate Day 1 data on startup for testing (6 files)
+	generate_daily_files(6, 1)
 
-## Called daily: Generates N new files
-func generate_daily_files(count: int = 5):
-	pending_files.clear()
+## Called daily: Generates N new files linked to current_day
+func generate_daily_files(count: int = 6, current_day: int = 1):
 	
 	for i in range(count):
 		var sample = SAMPLE_FILES.pick_random()
@@ -45,11 +47,57 @@ func generate_daily_files(count: int = 5):
 		var size_mb = randf_range(sample["min_mb"], sample["max_mb"])
 		file.size_in_bytes = int(size_mb * 1024 * 1024)
 		
-		file.content_description = "Archive system file from Day %d." % [1] # Placeholder for story text
+		# Generate random creation date (e.g., 06/17/2008)
+		var month = randi_range(1, 12)
+		var day = randi_range(1, 28)
+		var year = randi_range(1998, 2024)
+		file.created_date = "%02d/%02d/%d" % [month, day, year]
+		
+		# Link with current game calendar day
+		file.day_received = current_day
+		
+		# Content description associated with file name
+		file.content_description = "Archive system record regarding " + sample["name"] + "."
+		
+		# Register file in global system registry and pending queue
+		registered_files.append(file)
 		pending_files.append(file)
 		
 	# Emit signal to notify UI refresh
 	emit_signal("pending_files_updated", pending_files)
+	
+## 每天更新所有已注册文件的自然衰减
+func apply_daily_file_decay():
+	for file in registered_files:
+		file.update_daily_decay()
+
+## Generate End of Day Report
+func generate_end_of_day_report(current_day: int) -> FileItem:
+	var report = FileItem.new()
+	report.id = "report_eod_" + str(current_day)
+	report.title = "EOD_Report_Day_%d.log" % current_day
+	report.file_type = "log"
+	report.size_in_bytes = randi_range(1024, 50000)
+	report.created_date = Time.get_date_string_from_system()
+	report.day_received = current_day
+	report.content_description = "Automated daily summary report generated at the end of Day %d." % current_day
+	
+	registered_files.append(report)
+	return report
+
+## Generate End of Week Report
+func generate_end_of_week_report(current_week: int, current_day: int) -> FileItem:
+	var report = FileItem.new()
+	report.id = "report_eow_" + str(current_week)
+	report.title = "EOW_Summary_Week_%d.log" % current_week
+	report.file_type = "log"
+	report.size_in_bytes = randi_range(50000, 500000)
+	report.created_date = Time.get_date_string_from_system()
+	report.day_received = current_day
+	report.content_description = "Weekly overview report for Week %d." % current_week
+	
+	registered_files.append(report)
+	return report
 
 ## Called when the player confirms storing a file into a storage medium on the workspace
 func store_file(file: FileItem, storage_id: String) -> bool:

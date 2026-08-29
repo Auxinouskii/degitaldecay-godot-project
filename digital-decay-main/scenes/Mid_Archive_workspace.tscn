@@ -1,7 +1,8 @@
-[gd_scene load_steps=3 format=3 uid="uid://ypakjx4wd2fn"]
+[gd_scene load_steps=4 format=3 uid="uid://ypakjx4wd2fn"]
 
 [ext_resource type="Script" uid="uid://1r1j0kujt0fk" path="res://scripts/mid_archive_workspace.gd" id="1_xdt7v"]
 [ext_resource type="Texture2D" uid="uid://ccvm5xb3vc44e" path="res://assets/downarror.png" id="2_87gbf"]
+[ext_resource type="PackedScene" uid="uid://doeis71mjm5hr" path="res://scenes/Accept_Progress_Dialog.tscn" id="3_qu033"]
 
 [node name="ArchiveWorkspace" type="PanelContainer"]
 anchors_preset = 15
@@ -65,6 +66,7 @@ layout_mode = 2
 layout_mode = 2
 
 [node name="Verify" type="Button" parent="InspectorUI/ActionsGrid"]
+unique_name_in_owner = true
 layout_mode = 2
 text = "Verify"
 
@@ -88,3 +90,7 @@ text = "Delete"
 [node name="Storage" type="Button" parent="InspectorUI/ActionsGrid"]
 layout_mode = 2
 text = "Storage"
+
+[node name="AcceptDialog" parent="." instance=ExtResource("3_qu033")]
+unique_name_in_owner = true
+layout_mode = 2

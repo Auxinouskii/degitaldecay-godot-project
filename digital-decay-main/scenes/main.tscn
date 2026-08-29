@@ -1,6 +1,7 @@
-[gd_scene load_steps=5 format=3 uid="uid://cmsptq5fdymf0"]
+[gd_scene load_steps=6 format=3 uid="uid://cmsptq5fdymf0"]
 
 [ext_resource type="PackedScene" uid="uid://dulsqtqhsedh1" path="res://scenes/Left_IncomingFilesPanel.tscn" id="1_jyhfs"]
+[ext_resource type="Script" uid="uid://djq00ja4or4l6" path="res://scenes/day_clock_ui.gd" id="1_tbgi4"]
 [ext_resource type="PackedScene" uid="uid://d31j4af3drr5c" path="res://scenes/FileCard.tscn" id="2_tbgi4"]
 [ext_resource type="PackedScene" uid="uid://ypakjx4wd2fn" path="res://scenes/Mid_Archive_workspace.tscn" id="3_jyhfs"]
 [ext_resource type="PackedScene" uid="uid://bxhf7eglf47v5" path="res://scenes/Right_StorageNetworkPanel.tscn" id="4_o6xl0"]
@@ -59,3 +60,29 @@ offset_left = 50.0
 offset_right = 50.0
 grow_horizontal = 1
 grow_vertical = 1
+
+[node name="DayClockUI" type="Control" parent="."]
+custom_minimum_size = Vector2(200, 60)
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -200.0
+offset_bottom = 60.0
+grow_horizontal = 0
+mouse_filter = 1
+script = ExtResource("1_tbgi4")
+
+[node name="VBoxContainer" type="VBoxContainer" parent="DayClockUI"]
+layout_mode = 0
+offset_right = 40.0
+offset_bottom = 40.0
+
+[node name="DayLabel" type="Label" parent="DayClockUI/VBoxContainer"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Day 1 - 04:32"
+
+[node name="ProgressBar" type="ProgressBar" parent="DayClockUI/VBoxContainer"]
+unique_name_in_owner = true
+layout_mode = 2

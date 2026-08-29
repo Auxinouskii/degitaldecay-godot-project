@@ -3,54 +3,132 @@ extends PanelContainer
 @onready var drop_zone_ui = $DropZoneUI
 @onready var inspector_ui = $InspectorUI
 @onready var file_title_label = $InspectorUI/FileTitleLabel
+@onready var file_info_label = $InspectorUI/FileInfoLabel
 
-# The FileItem Resource currently being inspected
+# 按钮引用
+@onready var verify_button = %Verify
+# @onready var backup_button = %Backup # 未来解除注释即可
+
+# 通用弹窗引用
+@onready var progress_dialog: ActionProgressDialog = %AcceptDialog
+
 var current_inspecting_file: FileItem
 
 func _ready():
-	# Reset interface on startup: show drop prompt only, hide inspector UI
 	reset_to_drop_zone()
+	
+	if verify_button:
+		verify_button.pressed.connect(_on_verify_pressed)
+	# if backup_button:
+	# 	backup_button.pressed.connect(_on_backup_pressed)
+		
+	# 监听弹窗取消事件，恢复界面按钮禁用状态
+	if progress_dialog:
+		progress_dialog.action_cancelled.connect(_on_action_cancelled)
 
-# --- GODOT BUILT-IN DROPPING VIRTUAL FUNCTIONS ---
+# --- DRAG AND DROP ---
 
 func _can_drop_data(_at_position: Vector2, data: Variant) -> bool:
-	if typeof(data) == TYPE_DICTIONARY and data.get("type") == "file_item":
-		return true
-	return false
+	return typeof(data) == TYPE_DICTIONARY and data.get("type") == "file_item"
 
 func _drop_data(_at_position: Vector2, data: Variant) -> void:
 	var file: FileItem = data.get("file_resource")
-	if file == null:
-		return
-		
-	print("Successfully dropped file into workspace: ", file.title)
+	if file == null: return
 	
-	# If dropped from the left list, remove the source UI card
 	var source_node = data.get("source_node")
 	if is_instance_valid(source_node):
 		source_node.queue_free()
-	
-	# Load data and switch panel views
+		
 	load_file_to_inspector(file)
 
-# --- PANEL STATE SWITCHING LOGIC ---
-
-# Load file and display the 6-button operation interface
 func load_file_to_inspector(file: FileItem):
 	current_inspecting_file = file
-	
-	# Switch visibility: hide Drop Zone, show Inspector Panel
 	drop_zone_ui.hide()
 	inspector_ui.show()
 	
-	# Update text content on the inspector UI
 	if file_title_label:
-		file_title_label.text = "Processing File: " + file.title
+		file_title_label.text = "File: " + file.title
+		
+	_update_display_info()
 
-# Reset panel back to initial "Drop Archive Here" state (for call after processing)
+func _update_display_info():
+	if current_inspecting_file == null or file_info_label == null: return
+	
+	var file = current_inspecting_file
+	if file.is_verified:
+		file_info_label.text = _format_verify_report(file)
+	else:
+		file_info_label.text = "Name: %s\nType: %s\nSize: %s\nCreated: %s\nReceived: Day %d\nDescription: %s" % [
+			file.title, file.file_type, file.get_formatted_size(), file.created_date, file.day_received, file.content_description
+		]
+
+# --- 1. VERIFY 按钮逻辑 ---
+
+func _on_verify_pressed():
+	if current_inspecting_file == null or progress_dialog == null:
+		return
+		
+	var file = current_inspecting_file
+	_set_all_buttons_disabled(true)
+	
+	progress_dialog.start_task(
+		"verify",
+		"System Verification - " + file.title,
+		"Verifying integrity and sector consistency...\nPlease wait.",
+		file.size_in_bytes,
+		func() -> String:
+			# 1. 后台更新数据
+			if not file.is_verified:
+				file.initialize_verification(GameCalendar.current_day)
+			else:
+				file.last_verified_day = GameCalendar.current_day
+				
+			_set_all_buttons_disabled(false)
+			
+			# 2. 不更新 Workspace 上的 file_info_label，直接返回结果由弹窗呈现
+			return _format_verify_report(file)
+	)
+
+# --- 2. 未来 Backup 按钮示例 (直接复用！) ---
+
+func _on_backup_pressed():
+	if current_inspecting_file == null: return
+	
+	var file = current_inspecting_file
+	_set_all_buttons_disabled(true)
+	
+	progress_dialog.start_task(
+		"backup",
+		"Creating Backup - " + file.title,
+		"Duplicating file clusters to secondary drive...\nPlease wait.",
+		file.size_in_bytes,
+		func() -> String:
+			file.backups += 1 # 增加备份数量
+			var report = _format_verify_report(file)
+			if file_info_label: file_info_label.text = report
+			_set_all_buttons_disabled(false)
+			return "%s\n\n[SUCCESS] Backup successfully created! Total Backups: %d" % [file.title, file.backups]
+	)
+
+func _on_action_cancelled(_task_id: String):
+	_set_all_buttons_disabled(false)
+
+func _set_all_buttons_disabled(disabled: bool):
+	if verify_button: verify_button.disabled = disabled
+	# if backup_button: backup_button.disabled = disabled
+
+func _format_verify_report(file: FileItem) -> String:
+	return """%s
+Integrity: %.0f%% 
+Format: %s
+Backups: %d
+Last Verified: Day %d
+
+Status: %s""" % [
+		file.title, file.integrity, file.format_status, file.backups, file.last_verified_day, file.get_risk_status()
+	]
+
 func reset_to_drop_zone():
 	current_inspecting_file = null
-	if inspector_ui:
-		inspector_ui.hide()
-	if drop_zone_ui:
-		drop_zone_ui.show()
+	if inspector_ui: inspector_ui.hide()
+	if drop_zone_ui: drop_zone_ui.show()

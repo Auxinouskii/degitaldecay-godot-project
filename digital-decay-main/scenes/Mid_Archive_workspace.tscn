@@ -1,8 +1,10 @@
-[gd_scene load_steps=4 format=3 uid="uid://ypakjx4wd2fn"]
+[gd_scene load_steps=6 format=3 uid="uid://ypakjx4wd2fn"]
 
 [ext_resource type="Script" uid="uid://1r1j0kujt0fk" path="res://scripts/mid_archive_workspace.gd" id="1_xdt7v"]
 [ext_resource type="Texture2D" uid="uid://ccvm5xb3vc44e" path="res://assets/downarror.png" id="2_87gbf"]
 [ext_resource type="PackedScene" uid="uid://doeis71mjm5hr" path="res://scenes/Accept_Progress_Dialog.tscn" id="3_qu033"]
+[ext_resource type="PackedScene" uid="uid://dnt2jvjoxwcqp" path="res://scenes/UAC_Repair_Dialog.tscn" id="4_hrg7c"]
+[ext_resource type="PackedScene" uid="uid://dwxtxsdntlun7" path="res://scenes/storage_dialog.tscn" id="5_84fuf"]
 
 [node name="ArchiveWorkspace" type="PanelContainer"]
 anchors_preset = 15
@@ -71,6 +73,7 @@ layout_mode = 2
 text = "Verify"
 
 [node name="Repair" type="Button" parent="InspectorUI/ActionsGrid"]
+unique_name_in_owner = true
 layout_mode = 2
 text = "Repair"
 
@@ -88,9 +91,18 @@ layout_mode = 2
 text = "Delete"
 
 [node name="Storage" type="Button" parent="InspectorUI/ActionsGrid"]
+unique_name_in_owner = true
 layout_mode = 2
 text = "Storage"
 
 [node name="AcceptDialog" parent="." instance=ExtResource("3_qu033")]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="UACRepairDialog" parent="." instance=ExtResource("4_hrg7c")]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="StorageDialog" parent="." instance=ExtResource("5_84fuf")]
 unique_name_in_owner = true
 layout_mode = 2

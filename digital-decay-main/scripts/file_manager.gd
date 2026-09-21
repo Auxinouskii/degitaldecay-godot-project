@@ -99,23 +99,25 @@ func generate_end_of_week_report(current_week: int, current_day: int) -> FileIte
 	registered_files.append(report)
 	return report
 
-## Called when the player confirms storing a file into a storage medium on the workspace
+## 玩家确认存储文件到介质时调用
 func store_file(file: FileItem, storage_id: String) -> bool:
-	# Set storage location
+	# 1. 记录存储位置
 	file.stored_location = storage_id
 	
-	# Remove from pending list
+	# 2. 从未处理列表中移除，加入本周库
 	if pending_files.has(file):
 		pending_files.erase(file)
+		
+	if not weekly_library.has(file):
+		weekly_library.append(file)
 	
-	# Add to current week's searchable database
-	weekly_library.append(file)
-	
-	# Emit signals
+	# 3. 发射信号通知 UI 刷新（带上 file 对象和 storage_id）
 	emit_signal("file_stored", file, storage_id)
 	emit_signal("pending_files_updated", pending_files)
+	
+	print("[FileManager] 文件已成功存入介质: ", storage_id, " | 文件名: ", file.title)
 	return true
-
+	
 ## Archive cleanup called at the end of the week
 func archive_weekly_files():
 	archived_history.append_array(weekly_library)

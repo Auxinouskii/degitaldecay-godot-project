@@ -8,6 +8,10 @@ extends PanelContainer
 # 按钮引用
 @onready var verify_button = %Verify
 # @onready var backup_button = %Backup # 未来解除注释即可
+@onready var repair_button = %Repair
+@onready var repair_dialog = %UACRepairDialog
+@onready var storage_dialog = %StorageDialog
+@onready var storage_button = %Storage
 
 # 通用弹窗引用
 @onready var progress_dialog: ActionProgressDialog = %AcceptDialog
@@ -25,6 +29,17 @@ func _ready():
 	# 监听弹窗取消事件，恢复界面按钮禁用状态
 	if progress_dialog:
 		progress_dialog.action_cancelled.connect(_on_action_cancelled)
+		
+	if repair_button:
+		repair_button.pressed.connect(_on_repair_pressed)
+		
+	if repair_dialog:
+		repair_dialog.repair_finished.connect(_on_repair_finished)
+	if storage_button:
+		storage_button.pressed.connect(_on_storage_button_pressed)
+	if storage_dialog:
+		storage_dialog.storage_completed.connect(_on_storage_completed)
+
 
 # --- DRAG AND DROP ---
 
@@ -132,3 +147,27 @@ func reset_to_drop_zone():
 	current_inspecting_file = null
 	if inspector_ui: inspector_ui.hide()
 	if drop_zone_ui: drop_zone_ui.show()
+
+# 点击 Repair 按钮发起 UAC 弹窗
+func _on_repair_pressed():
+	if current_inspecting_file == null or repair_dialog == null:
+		return
+		
+	repair_dialog.open_uac_dialog(current_inspecting_file)
+
+# 修复完成后的主界面逻辑回调
+func _on_repair_finished(file: FileItem, _status: String):
+	# 刷新当前检查面板上显示的文本/风险状态
+	if current_inspecting_file == file:
+		_update_display_info()
+		
+func _on_storage_button_pressed():
+	if current_inspecting_file:
+		storage_dialog.open_storage_dialog(current_inspecting_file)
+		
+# 完成存入后的通知
+func _on_storage_completed(file: FileItem, target_drive_type: String):
+	# 通知右侧 StoragePanel 把文件添加进对应 drive 的列表里
+	var right_panel = get_node_or_null("%RightStorageNetworkPanel")
+	if right_panel:
+		right_panel.add_file_to_drive(target_drive_type, file)

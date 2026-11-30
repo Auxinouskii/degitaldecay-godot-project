@@ -10,14 +10,16 @@ const FILE_CARD_SCENE = preload("res://scenes/FileCard.tscn") # 👈 请修改�
 
 # 驱动器卡片
 @onready var drive_cards: Array[StorageItemCard] = [
-	%LocalServerCard,
+	%InternalDriveCard,
+	%ExternalDriveCard,
 	%CloudStorageCard,
-	%USBCard,
-	%ExternalDriveCard
+	%LocalServerCard,
+	%USBCard
 ]
 
 # 详情页 UI
 @onready var back_button: Button = %BackButton
+@onready var manage_button: Button = %ManageButton
 @onready var selected_drive_label: Label = %SelectedDriveLabel
 @onready var file_list_vbox: VBoxContainer = %FileListVBox
 
@@ -32,6 +34,8 @@ func _ready():
 	# 绑定返回按钮事件
 	if back_button:
 		back_button.pressed.connect(_on_back_button_pressed)
+	if manage_button:
+		manage_button.pressed.connect(_on_manage_button_pressed)
 	
 	# 为 4 个驱动器卡片绑定点击信号/事件
 	for card in drive_cards:
@@ -48,6 +52,15 @@ func _ready():
 	var file_manager = get_node_or_null("/root/FileManager")
 	if file_manager:
 		file_manager.file_stored.connect(_on_file_stored_in_manager)
+		file_manager.file_moved.connect(_on_file_moved_in_manager)
+		file_manager.file_deleted.connect(_on_file_deleted_from_manager)
+		file_manager.backup_created.connect(_on_backup_created_in_manager)
+
+
+func _on_manage_button_pressed():
+	var manage_screen = get_tree().current_scene.get_node_or_null("ManageStorageScreen")
+	if manage_screen:
+		manage_screen.open_manage_storage(drive_cards)
 
 
 # 打开选中的驱动器详情
@@ -111,17 +124,7 @@ func refresh_current_view():
 	if drive_detail_view.visible and current_selected_card:
 		_render_drive_files(current_selected_card)
 func add_file_to_drive(file: FileItem, drive_type: String):
-	var target_card: StorageItemCard = null
-	
-	match drive_type:
-		"local":
-			target_card = %LocalServerCard
-		"cloud":
-			target_card = %CloudStorageCard
-		"usb":
-			target_card = %USBCard
-		"external":
-			target_card = %ExternalDriveCard
+	var target_card = _get_drive_card(drive_type)
 			
 	if target_card:
 		# 1. 动态将文件存入该驱动器卡片，更新已用容量数字与进度条
@@ -131,18 +134,7 @@ func add_file_to_drive(file: FileItem, drive_type: String):
 		if drive_detail_view.visible and current_selected_card == target_card:
 			_render_drive_files(target_card)
 func _on_file_stored_in_manager(file: FileItem, location_id: String):
-	var target_card: StorageItemCard = null
-	
-	# 根据传入的 location_id 匹配卡片
-	match location_id:
-		"local":
-			target_card = %LocalServerCard
-		"cloud":
-			target_card = %CloudStorageCard
-		"usb":
-			target_card = %USBCard
-		"external":
-			target_card = %ExternalDriveCard
+	var target_card = _get_drive_card(location_id)
 			
 	if target_card:
 		# 1. 讲文件加入卡片内部数组，更新容量与 UI
@@ -151,3 +143,50 @@ func _on_file_stored_in_manager(file: FileItem, location_id: String):
 		# 2. 如果当前玩家正好打开了该卡片的详情页，实时刷新显示 FileCard 列表
 		if drive_detail_view.visible and current_selected_card == target_card:
 			_render_drive_files(target_card)
+
+func _on_file_deleted_from_manager(file: FileItem):
+	for card in drive_cards:
+		if card:
+			card.remove_stored_file(file)
+
+	if drive_detail_view.visible and current_selected_card:
+		_render_drive_files(current_selected_card)
+
+func _on_backup_created_in_manager(_original_file: FileItem, backup_copy: FileItem, location_id: String):
+	_on_file_stored_in_manager(backup_copy, location_id)
+
+func remove_file_from_drive(location_id: String, file: FileItem):
+	var target_card = _get_drive_card(location_id)
+	if target_card == null:
+		return
+
+	target_card.remove_stored_file(file)
+	if drive_detail_view.visible and current_selected_card == target_card:
+		_render_drive_files(target_card)
+
+func restore_file_to_drive(location_id: String, file: FileItem):
+	var target_card = _get_drive_card(location_id)
+	if target_card == null:
+		return
+
+	target_card.add_stored_file(file)
+	if drive_detail_view.visible and current_selected_card == target_card:
+		_render_drive_files(target_card)
+
+func _on_file_moved_in_manager(file: FileItem, previous_location_id: String, new_location_id: String):
+	remove_file_from_drive(previous_location_id, file)
+	add_file_to_drive(file, new_location_id)
+
+func _get_drive_card(location_id: String) -> StorageItemCard:
+	match location_id:
+		"internal":
+			return %InternalDriveCard
+		"external":
+			return %ExternalDriveCard
+		"cloud":
+			return %CloudStorageCard
+		"local":
+			return %LocalServerCard
+		"usb":
+			return %USBCard
+	return null

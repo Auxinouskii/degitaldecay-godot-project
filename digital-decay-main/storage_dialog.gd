@@ -2,14 +2,16 @@ class_name StorageDialog
 extends Control
 
 signal storage_completed(file: FileItem, target_drive_type: String)
+signal backup_completed(file: FileItem)
 
 @onready var selection_page = %SelectionPage
 @onready var saving_page = %SavingPage
+@onready var title_label: Label = $PanelContainer/VBoxContainer/TitleBar/TitleLabel
 
 # 图1 界面节点
 @onready var file_icon: TextureRect = %FileIcon
 @onready var file_info_label: Label = %FileInfoLabel
-@onready var drive_cards = [%LocalCard, %CloudCard, %USBCard, %ExternalCard]
+@onready var drive_cards = [%InternalCard, %ExternalCard, %CloudCard, %LocalCard, %USBCard]
 
 # 图2 界面节点
 @onready var saving_label: Label = %SavingLabel
@@ -21,12 +23,13 @@ signal storage_completed(file: FileItem, target_drive_type: String)
 @onready var close_button: Button = %CloseButton
 
 var current_file: FileItem = null
-var selected_drive_type: String = "local"
+var selected_drive_type: String = "internal"
 var selected_card: StorageItemCard = null
 
 var current_tween: Tween = null
 var is_saving: bool = false
 var is_finished: bool = false
+var is_backup_mode: bool = false
 
 # 1. 预加载图标资源（确保路径与项目资源对应）
 const ICON_LOCAL = preload("res://assets/local.png")
@@ -47,12 +50,26 @@ func _ready():
 			card.gui_input.connect(func(event): _on_card_gui_input(event, card))
 
 func open_storage_dialog(file: FileItem):
+	_open_dialog(file, false)
+
+func open_backup_dialog(file: FileItem):
+	_open_dialog(file, true)
+
+func _open_dialog(file: FileItem, backup_mode: bool):
 	current_file = file
+	is_backup_mode = backup_mode
 	is_saving = false
 	is_finished = false
 	
 	# 刷新图1 UI
-	file_info_label.text = "%s\nSize: %s" % [file.title, file.get_formatted_size()]
+	if title_label:
+		title_label.text = "Create Backup" if is_backup_mode else "Storage"
+	if is_backup_mode:
+		file_info_label.text = "Select where you want to save your backup\n%s\nSize: %s" % [file.title, file.get_formatted_size()]
+		file_info_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	else:
+		file_info_label.text = "%s\nSize: %s" % [file.title, file.get_formatted_size()]
+		file_info_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	selection_page.show()
 	saving_page.hide()
 	log_text_edit.hide()
@@ -62,7 +79,7 @@ func open_storage_dialog(file: FileItem):
 	confirm_button.disabled = false
 	
 	# 默认选中第一个 drive
-	_select_card(drive_cards[0], "local")
+	_select_card(drive_cards[0], "internal")
 	show()
 
 func _on_card_gui_input(event: InputEvent, card: StorageItemCard):
@@ -84,17 +101,19 @@ func _select_card(card: StorageItemCard, drive_type: String):
 		card.modulate = Color(1.2, 1.2, 0.8, 1) # 高亮效果
 
 func _get_type_from_card(card: StorageItemCard) -> String:
-	if card == drive_cards[1]: return "cloud"
-	if card == drive_cards[2]: return "usb"
-	if card == drive_cards[3]: return "external"
-	return "local"
+	if card == drive_cards[0]: return "internal"
+	if card == drive_cards[1]: return "external"
+	if card == drive_cards[2]: return "cloud"
+	if card == drive_cards[3]: return "local"
+	return "usb"
 
 # 点击右下角主按钮逻辑切换
 func _on_action_button_pressed():
 	if is_finished:
 		# 点击 Finish 关闭窗口
 		hide()
-		emit_signal("storage_completed", current_file, selected_drive_type)
+		if not is_backup_mode and get_node_or_null("/root/FileManager") == null:
+			emit_signal("storage_completed", current_file, selected_drive_type)
 	elif is_saving:
 		# 点击 Cancel 中途取消
 		_cancel_saving()
@@ -106,6 +125,7 @@ func _start_saving_process():
 	is_saving = true
 	selection_page.hide()
 	saving_page.show()
+	saving_label.text = "Creating backup..." if is_backup_mode else "Saving..."
 	
 	confirm_button.text = "Cancel"
 	progress_bar.value = 0.0
@@ -125,16 +145,15 @@ func _start_saving_process():
 	current_tween.finished.connect(func():
 		is_saving = false
 		is_finished = true
-		saving_label.text = "Saved successfully!"
-		confirm_button.text = "Finish"
-		
-		# 👇【关键修改】直接调用 FileManager 保存文件！
-		# 如果 FileManager 是 Autoload 单例，直接这样调：
-		if Engine.has_singleton("FileManager") or get_node_or_null("/root/FileManager"):
-			FileManager.store_file(current_file, selected_drive_type)
+		if is_backup_mode:
+			var backup_created = FileManager.create_backup(current_file, selected_drive_type)
+			saving_label.text = "Backup created successfully!" if backup_created else "Backup failed."
+			if backup_created:
+				emit_signal("backup_completed", current_file)
 		else:
-			# 如果不是单例，通过发射信号由外部/父级接收
-			emit_signal("storage_completed", current_file, selected_drive_type)
+			FileManager.store_file(current_file, selected_drive_type)
+			saving_label.text = "Saved successfully!"
+		confirm_button.text = "Finish"
 	)
 
 func _simulate_log_stream(duration: float):
@@ -195,12 +214,14 @@ func _on_close_pressed():
 		current_tween.kill()
 	hide()
 func _init_drive_cards():
-	if drive_cards.size() >= 4:
+	if drive_cards.size() >= 5:
 		if drive_cards[0]:
-			drive_cards[0].setup_drive("Local Server (A:)", 45.0, 500.0, ICON_LOCAL)
+			drive_cards[0].setup_drive("Internal Drive", 45.0, 500.0)
 		if drive_cards[1]:
-			drive_cards[1].setup_drive("Cloud Storage", 30.0, 200.0, ICON_CLOUD)
+			drive_cards[1].setup_drive("External Drive", 120.0, 1000.0, ICON_EXTERNAL)
 		if drive_cards[2]:
-			drive_cards[2].setup_drive("USB Drive", 4.0, 32.0, ICON_USB)
+			drive_cards[2].setup_drive("Cloud Storage", 30.0, 200.0, ICON_CLOUD)
 		if drive_cards[3]:
-			drive_cards[3].setup_drive("External Drive (E:)", 120.0, 1000.0, ICON_EXTERNAL)
+			drive_cards[3].setup_drive("Local Server", 45.0, 500.0, ICON_LOCAL)
+		if drive_cards[4]:
+			drive_cards[4].setup_drive("USB", 4.0, 32.0, ICON_USB)

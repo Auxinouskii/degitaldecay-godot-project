@@ -1,7 +1,7 @@
 class_name StorageItemCard
 extends HBoxContainer
 
-@export var drive_name: String = "Local Server (A:)"
+@export var drive_name: String = "Internal Drive"
 @export var icon_texture: Texture2D
 @export var max_capacity_gb: float = 500.0
 @export var used_capacity_gb: float = 45.0
@@ -21,6 +21,8 @@ var is_expanded: bool = false
 func _ready():
 	# 统一连接鼠标点击事件
 	gui_input.connect(_on_card_gui_input)
+	# 保留固定图标槽位；Internal Drive 暂无图标时名称仍与其他盘对齐。
+	icon_rect.custom_minimum_size = Vector2(48, 48)
 	# 节点 Ready 后立即刷一次 display
 	update_display()
 
@@ -67,14 +69,25 @@ func add_used_space(gb_amount: float) -> bool:
 
 # 存入文件并更新介质容量
 func add_stored_file(file: FileItem):
-	if not stored_files.has(file):
-		stored_files.append(file)
+	if stored_files.has(file):
+		return
+	stored_files.append(file)
 	
 	# 动态增加已用容量 (MB 转 GB)
 	var file_size_gb = (file.size_in_bytes / (1024.0 * 1024.0)) / 1024.0
 	used_capacity_gb = minf(used_capacity_gb + file_size_gb, max_capacity_gb)
 	
 	update_display()
+
+func remove_stored_file(file: FileItem):
+	if not stored_files.has(file):
+		return
+
+	stored_files.erase(file)
+	var file_size_gb = (file.size_in_bytes / (1024.0 * 1024.0)) / 1024.0
+	used_capacity_gb = maxf(used_capacity_gb - file_size_gb, 0.0)
+	update_display()
+	_refresh_file_list_ui()
 
 
 # 点击/单击/双击事件处理

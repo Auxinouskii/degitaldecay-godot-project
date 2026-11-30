@@ -1,7 +1,9 @@
-[gd_scene load_steps=3 format=3 uid="uid://dnt2jvjoxwcqp"]
+[gd_scene load_steps=4 format=3 uid="uid://dnt2jvjoxwcqp"]
 
 [ext_resource type="Script" uid="uid://b2q08qqdr47vh" path="res://scripts/repair_dialog.gd" id="1_kcmu1"]
 [ext_resource type="Theme" uid="uid://ccouginn3kulf" path="res://scenes/GREENTHEME.tres" id="2_8pgos"]
+
+[sub_resource type="Theme" id="Theme_8pgos"]
 
 [node name="UACRepairDialog" type="Control"]
 layout_mode = 3
@@ -79,6 +81,7 @@ unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 6
 size_flags_vertical = 4
+theme = SubResource("Theme_8pgos")
 text = "YES"
 
 [node name="NoButton" type="Button" parent="PanelContainer/VBoxContainer/ButtonHbox"]

@@ -8,6 +8,7 @@ extends Resource
 @export var size_in_bytes: int          # File size in bytes, e.g., 35651584 (approx. 34MB)
 @export var file_type: String           # File category/type, e.g., "History", "Log", "Media"
 @export var content_description: String # File content summary or text preview
+@export var icon_texture: Texture2D     # Icon shown on file cards
 
 # Additional Metadata & Status Flags
 @export var created_date: String = ""   # Automatic creation date string, e.g., "06/17/2008"
@@ -49,23 +50,6 @@ func update_daily_decay():
 	if integrity < 75.0:
 		is_corrupted = true
 
-## 获取风险等级 (Risk Assessment)
-# 条件：1. 是否 Compatible  2. Integrity 是否 >= 75
-# 满足 2 项 -> Low Risk
-# 满足 1 项 -> Medium Risk
-# 满足 0 项 -> High Risk
-func get_risk_status() -> String:
-	var cond_format = (format_status == "Compatible")
-	var cond_integrity = (integrity >= 75.0)
-	
-	if cond_format and cond_integrity:
-		return "Low Risk"
-	elif cond_format or cond_integrity:
-		return "Medium Risk"
-	else:
-		return "High Risk"
-		
-		
 ## Helper function: Formats size_in_bytes into readable KB/MB/GB string
 func get_formatted_size() -> String:
 	if size_in_bytes < 1024 * 1024:

@@ -139,19 +139,18 @@ func _apply_repair_result(status: String):
 			title_label.text = "Repair - Completed"
 			message_label.text = "Successfully Repaired.\nAll system integrity checks passed."
 			result_icon.texture = icon_success
-			current_file.integrity = 100.0 # 修复到满值，risk_status 会根据 integrity 自动变好
+			current_file.integrity = 100.0 # 修复到满值
 			
 		"PARTIAL":
 			title_label.text = "Repair - Warning"
 			message_label.text = "Partially Repaired.\nSome damaged sectors could not be fully recovered."
 			result_icon.texture = icon_partial
-			current_file.integrity = clampf(current_file.integrity + 30.0, 0.0, 85.0)
 			
 		"FAILED":
 			title_label.text = "Repair - Critical Error"
 			message_label.text = "Repair Failed.\nFile corruption exceeds maximum recoverable threshold."
 			result_icon.texture = icon_failed
-			# 失败保持原完整度或轻微受损
+			current_file.integrity = maxf(current_file.integrity - 10.0, 0.0)
 			
 	# 改变按钮为单独的 "OK" 确认按钮
 	no_button.text = "Close"

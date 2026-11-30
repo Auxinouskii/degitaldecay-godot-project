@@ -7,24 +7,27 @@ extends PanelContainer
 
 # 按钮引用
 @onready var verify_button = %Verify
-# @onready var backup_button = %Backup # 未来解除注释即可
+@onready var backup_button: Button = $InspectorUI/ActionsGrid.get_node("Create Backup") as Button
 @onready var repair_button = %Repair
 @onready var repair_dialog = %UACRepairDialog
 @onready var storage_dialog = %StorageDialog
 @onready var storage_button = %Storage
+@onready var delete_button: Button = $InspectorUI/ActionsGrid/Delete
+@onready var delete_confirmation_dialog = %DeleteConfirmationDialog
 
 # 通用弹窗引用
 @onready var progress_dialog: ActionProgressDialog = %AcceptDialog
 
 var current_inspecting_file: FileItem
+var pending_delete_file: FileItem
 
 func _ready():
 	reset_to_drop_zone()
 	
 	if verify_button:
 		verify_button.pressed.connect(_on_verify_pressed)
-	# if backup_button:
-	# 	backup_button.pressed.connect(_on_backup_pressed)
+	if backup_button:
+		backup_button.pressed.connect(_on_backup_pressed)
 		
 	# 监听弹窗取消事件，恢复界面按钮禁用状态
 	if progress_dialog:
@@ -39,6 +42,11 @@ func _ready():
 		storage_button.pressed.connect(_on_storage_button_pressed)
 	if storage_dialog:
 		storage_dialog.storage_completed.connect(_on_storage_completed)
+		storage_dialog.backup_completed.connect(_on_backup_completed)
+	if delete_button:
+		delete_button.pressed.connect(_on_delete_pressed)
+	if delete_confirmation_dialog:
+		delete_confirmation_dialog.confirmed.connect(_on_delete_confirmed)
 
 
 # --- DRAG AND DROP ---
@@ -49,10 +57,22 @@ func _can_drop_data(_at_position: Vector2, data: Variant) -> bool:
 func _drop_data(_at_position: Vector2, data: Variant) -> void:
 	var file: FileItem = data.get("file_resource")
 	if file == null: return
+	var previous_file = current_inspecting_file
+	var source_location: String = data.get("from_location", "")
+	var right_storage_panel = get_node_or_null("../../RightPanel/StorageNetworkPanel")
+	
+	# 返回上一个仍未存储的文件，并从左侧待处理列表移除新文件。
+	FileManager.replace_workspace_file(previous_file, file)
 	
 	var source_node = data.get("source_node")
 	if is_instance_valid(source_node):
 		source_node.queue_free()
+
+	if right_storage_panel and not source_location.is_empty():
+		right_storage_panel.remove_file_from_drive(source_location, file)
+
+	if right_storage_panel and previous_file != null and previous_file != file and not previous_file.stored_location.is_empty():
+		right_storage_panel.restore_file_to_drive(previous_file.stored_location, previous_file)
 		
 	load_file_to_inspector(file)
 
@@ -104,26 +124,14 @@ func _on_verify_pressed():
 			return _format_verify_report(file)
 	)
 
-# --- 2. 未来 Backup 按钮示例 (直接复用！) ---
-
 func _on_backup_pressed():
-	if current_inspecting_file == null: return
-	
-	var file = current_inspecting_file
-	_set_all_buttons_disabled(true)
-	
-	progress_dialog.start_task(
-		"backup",
-		"Creating Backup - " + file.title,
-		"Duplicating file clusters to secondary drive...\nPlease wait.",
-		file.size_in_bytes,
-		func() -> String:
-			file.backups += 1 # 增加备份数量
-			var report = _format_verify_report(file)
-			if file_info_label: file_info_label.text = report
-			_set_all_buttons_disabled(false)
-			return "%s\n\n[SUCCESS] Backup successfully created! Total Backups: %d" % [file.title, file.backups]
-	)
+	if current_inspecting_file == null or storage_dialog == null:
+		return
+	storage_dialog.open_backup_dialog(current_inspecting_file)
+
+func _on_backup_completed(file: FileItem):
+	if current_inspecting_file == file:
+		_update_display_info()
 
 func _on_action_cancelled(_task_id: String):
 	_set_all_buttons_disabled(false)
@@ -137,10 +145,8 @@ func _format_verify_report(file: FileItem) -> String:
 Integrity: %.0f%% 
 Format: %s
 Backups: %d
-Last Verified: Day %d
-
-Status: %s""" % [
-		file.title, file.integrity, file.format_status, file.backups, file.last_verified_day, file.get_risk_status()
+Last Verified: Day %d""" % [
+		file.title, file.integrity, file.format_status, file.backups, file.last_verified_day
 	]
 
 func reset_to_drop_zone():
@@ -168,6 +174,22 @@ func _on_storage_button_pressed():
 # 完成存入后的通知
 func _on_storage_completed(file: FileItem, target_drive_type: String):
 	# 通知右侧 StoragePanel 把文件添加进对应 drive 的列表里
-	var right_panel = get_node_or_null("%RightStorageNetworkPanel")
+	var right_panel = get_node_or_null("../../RightPanel/StorageNetworkPanel")
 	if right_panel:
 		right_panel.add_file_to_drive(target_drive_type, file)
+
+func _on_delete_pressed():
+	if current_inspecting_file == null or delete_confirmation_dialog == null:
+		return
+
+	pending_delete_file = current_inspecting_file
+	delete_confirmation_dialog.open_dialog()
+
+func _on_delete_confirmed():
+	if pending_delete_file == null:
+		return
+
+	if FileManager.delete_file(pending_delete_file):
+		reset_to_drop_zone()
+
+	pending_delete_file = null

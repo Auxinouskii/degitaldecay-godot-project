@@ -1,10 +1,11 @@
-[gd_scene load_steps=6 format=3 uid="uid://ypakjx4wd2fn"]
+[gd_scene load_steps=7 format=3 uid="uid://ypakjx4wd2fn"]
 
 [ext_resource type="Script" uid="uid://1r1j0kujt0fk" path="res://scripts/mid_archive_workspace.gd" id="1_xdt7v"]
 [ext_resource type="Texture2D" uid="uid://ccvm5xb3vc44e" path="res://assets/downarror.png" id="2_87gbf"]
 [ext_resource type="PackedScene" uid="uid://doeis71mjm5hr" path="res://scenes/Accept_Progress_Dialog.tscn" id="3_qu033"]
 [ext_resource type="PackedScene" uid="uid://dnt2jvjoxwcqp" path="res://scenes/UAC_Repair_Dialog.tscn" id="4_hrg7c"]
 [ext_resource type="PackedScene" uid="uid://dwxtxsdntlun7" path="res://scenes/storage_dialog.tscn" id="5_84fuf"]
+[ext_resource type="PackedScene" path="res://scenes/Delete_Confirmation_Dialog.tscn" id="6_delete"]
 
 [node name="ArchiveWorkspace" type="PanelContainer"]
 anchors_preset = 15
@@ -77,10 +78,6 @@ unique_name_in_owner = true
 layout_mode = 2
 text = "Repair"
 
-[node name="Convert" type="Button" parent="InspectorUI/ActionsGrid"]
-layout_mode = 2
-text = "Convert"
-
 [node name="Create Backup" type="Button" parent="InspectorUI/ActionsGrid"]
 layout_mode = 2
 text = "Create Backup
@@ -104,5 +101,9 @@ unique_name_in_owner = true
 layout_mode = 2
 
 [node name="StorageDialog" parent="." instance=ExtResource("5_84fuf")]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="DeleteConfirmationDialog" parent="." instance=ExtResource("6_delete")]
 unique_name_in_owner = true
 layout_mode = 2

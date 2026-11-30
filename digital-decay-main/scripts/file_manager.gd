@@ -4,6 +4,9 @@ extends Node
 signal pending_files_updated(files: Array[FileItem])
 # Signals: Triggered when a file is successfully stored/archived
 signal file_stored(file: FileItem, location_id: String)
+signal file_moved(file: FileItem, previous_location_id: String, new_location_id: String)
+signal file_deleted(file: FileItem)
+signal backup_created(original_file: FileItem, backup_copy: FileItem, location_id: String)
 
 # Daily pending files (6 per day)
 var pending_files: Array[FileItem] = []
@@ -20,14 +23,37 @@ var archived_history: Array[FileItem] = []
 # Sample file names and types for simulation
 const SAMPLE_FILES = [
 	{"name": "research_paper_1998", "type": "pdf", "min_mb": 10, "max_mb": 50},
-	{"name": "PrecipitationMeasurement_2306", "type": "xls", "min_mb": 1, "max_mb": 10},
+	{"name": "Rainfall_Recording_2306", "type": "mp3", "min_mb": 1, "max_mb": 10},
 	{"name": "newsbroadcast_20050721", "type": "mov", "min_mb": 500, "max_mb": 2048},
 	{"name": "Parliament_record_205", "type": "zip", "min_mb": 15, "max_mb": 100},
-	{"name": "blog_backup_2010", "type": "sql", "min_mb": 2, "max_mb": 8},
+	{"name": "cityscape_photo_2010", "type": "jpg", "min_mb": 2, "max_mb": 8},
 	{"name": "financial_audit_v2", "type": "pdf", "min_mb": 5, "max_mb": 20},
 	{"name": "system_log_archive", "type": "log", "min_mb": 1, "max_mb": 5},
-	{"name": "satellite_scan_raw", "type": "img", "min_mb": 100, "max_mb": 800}
+	{"name": "satellite_image_raw", "type": "png", "min_mb": 100, "max_mb": 800}
 ]
+
+const ICON_DOCUMENT = preload("res://assets/final/file_document.png")
+const ICON_MUSIC = preload("res://assets/final/file_music.png")
+const ICON_PDF = preload("res://assets/final/file_pdf.png")
+const ICON_PICTURE = preload("res://assets/final/file_picture.png")
+const ICON_VIDEO = preload("res://assets/final/file_video.png")
+const ICON_ZIP = preload("res://assets/final/file_zip.png")
+
+func _get_file_icon(file_type: String) -> Texture2D:
+	match file_type:
+		"mp3":
+			return ICON_MUSIC
+		"pdf":
+			return ICON_PDF
+		"jpg", "png":
+			return ICON_PICTURE
+		"mov":
+			return ICON_VIDEO
+		"zip":
+			return ICON_ZIP
+		"log":
+			return ICON_DOCUMENT
+	return ICON_DOCUMENT
 
 func _ready():
 	# Generate Day 1 data on startup for testing (6 files)
@@ -42,6 +68,7 @@ func generate_daily_files(count: int = 6, current_day: int = 1):
 		file.id = "file_" + str(Time.get_ticks_msec()) + "_" + str(i)
 		file.title = sample["name"] + "." + sample["type"]
 		file.file_type = sample["type"]
+		file.icon_texture = _get_file_icon(file.file_type)
 		
 		# Randomly generate MB size and convert to bytes
 		var size_mb = randf_range(sample["min_mb"], sample["max_mb"])
@@ -77,6 +104,7 @@ func generate_end_of_day_report(current_day: int) -> FileItem:
 	report.id = "report_eod_" + str(current_day)
 	report.title = "EOD_Report_Day_%d.log" % current_day
 	report.file_type = "log"
+	report.icon_texture = _get_file_icon(report.file_type)
 	report.size_in_bytes = randi_range(1024, 50000)
 	report.created_date = Time.get_date_string_from_system()
 	report.day_received = current_day
@@ -91,6 +119,7 @@ func generate_end_of_week_report(current_week: int, current_day: int) -> FileIte
 	report.id = "report_eow_" + str(current_week)
 	report.title = "EOW_Summary_Week_%d.log" % current_week
 	report.file_type = "log"
+	report.icon_texture = _get_file_icon(report.file_type)
 	report.size_in_bytes = randi_range(50000, 500000)
 	report.created_date = Time.get_date_string_from_system()
 	report.day_received = current_day
@@ -101,6 +130,8 @@ func generate_end_of_week_report(current_week: int, current_day: int) -> FileIte
 
 ## 玩家确认存储文件到介质时调用
 func store_file(file: FileItem, storage_id: String) -> bool:
+	var previous_location = file.stored_location
+
 	# 1. 记录存储位置
 	file.stored_location = storage_id
 	
@@ -111,11 +142,75 @@ func store_file(file: FileItem, storage_id: String) -> bool:
 	if not weekly_library.has(file):
 		weekly_library.append(file)
 	
-	# 3. 发射信号通知 UI 刷新（带上 file 对象和 storage_id）
-	emit_signal("file_stored", file, storage_id)
+	# 3. 通知 UI 刷新；已存储的文件改盘时从原盘移到新盘。
+	if not previous_location.is_empty() and previous_location != storage_id:
+		emit_signal("file_moved", file, previous_location, storage_id)
+	else:
+		emit_signal("file_stored", file, storage_id)
 	emit_signal("pending_files_updated", pending_files)
 	
 	print("[FileManager] 文件已成功存入介质: ", storage_id, " | 文件名: ", file.title)
+	return true
+
+## 更新左侧待处理列表：新文件进入工作区，旧文件若仍未存储则返回左侧。
+func replace_workspace_file(previous_file: FileItem, new_file: FileItem):
+	var files_changed = false
+
+	if pending_files.has(new_file):
+		pending_files.erase(new_file)
+		files_changed = true
+
+	if previous_file != null and previous_file != new_file:
+		var previous_file_is_returnable = (
+			registered_files.has(previous_file)
+			and previous_file.stored_location.is_empty()
+			and not pending_files.has(previous_file)
+		)
+		if previous_file_is_returnable:
+			pending_files.append(previous_file)
+			files_changed = true
+
+	if files_changed:
+		emit_signal("pending_files_updated", pending_files)
+
+## Permanently remove a file from all game-managed collections.
+func delete_file(file: FileItem) -> bool:
+	if file == null or not registered_files.has(file):
+		return false
+
+	pending_files.erase(file)
+	registered_files.erase(file)
+	weekly_library.erase(file)
+	archived_history.erase(file)
+
+	emit_signal("pending_files_updated", pending_files)
+	emit_signal("file_deleted", file)
+	print("[FileManager] 文件已永久删除: ", file.title)
+	return true
+
+## Create an independent stored copy without moving the original file.
+func create_backup(file: FileItem, storage_id: String) -> bool:
+	if file == null or not registered_files.has(file):
+		return false
+
+	var backup_copy := file.duplicate(true) as FileItem
+	if backup_copy == null:
+		return false
+
+	file.backups += 1
+	var backup_suffix = "_backup%03d" % file.backups
+	backup_copy.id = file.id + backup_suffix
+	var extension_separator = file.title.rfind(".")
+	if extension_separator > 0:
+		backup_copy.title = file.title.substr(0, extension_separator) + backup_suffix + file.title.substr(extension_separator)
+	else:
+		backup_copy.title = file.title + backup_suffix
+	backup_copy.backups = 0
+	backup_copy.stored_location = storage_id
+	registered_files.append(backup_copy)
+
+	emit_signal("backup_created", file, backup_copy, storage_id)
+	print("[FileManager] 已创建备份: ", backup_copy.title, " | 介质: ", storage_id)
 	return true
 	
 ## Archive cleanup called at the end of the week

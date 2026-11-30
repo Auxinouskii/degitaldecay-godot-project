@@ -27,12 +27,19 @@ layout_mode = 2
 layout_mode = 2
 theme_override_constants/separation = 45
 
-[node name="LocalServerCard" parent="MainVBox/DriveListView/DriveScrollContainer/CardContainer" instance=ExtResource("2_uaayf")]
+[node name="InternalDriveCard" parent="MainVBox/DriveListView/DriveScrollContainer/CardContainer" instance=ExtResource("2_uaayf")]
 unique_name_in_owner = true
 layout_mode = 2
-drive_name = "Local Server (A:)"
+drive_name = "Internal Drive"
 max_capacity_gb = 500.0
 used_capacity_gb = 45.0
+
+[node name="ExternalDriveCard" parent="MainVBox/DriveListView/DriveScrollContainer/CardContainer" instance=ExtResource("2_uaayf")]
+unique_name_in_owner = true
+layout_mode = 2
+drive_name = "External Drive"
+max_capacity_gb = 1000.0
+used_capacity_gb = 120.0
 
 [node name="CloudStorageCard" parent="MainVBox/DriveListView/DriveScrollContainer/CardContainer" instance=ExtResource("2_uaayf")]
 unique_name_in_owner = true
@@ -41,19 +48,19 @@ drive_name = "Cloud Storage"
 max_capacity_gb = 200.0
 used_capacity_gb = 30.0
 
+[node name="LocalServerCard" parent="MainVBox/DriveListView/DriveScrollContainer/CardContainer" instance=ExtResource("2_uaayf")]
+unique_name_in_owner = true
+layout_mode = 2
+drive_name = "Local Server"
+max_capacity_gb = 500.0
+used_capacity_gb = 45.0
+
 [node name="USBCard" parent="MainVBox/DriveListView/DriveScrollContainer/CardContainer" instance=ExtResource("2_uaayf")]
 unique_name_in_owner = true
 layout_mode = 2
 drive_name = "USB"
 max_capacity_gb = 32.0
 used_capacity_gb = 4.0
-
-[node name="ExternalDriveCard" parent="MainVBox/DriveListView/DriveScrollContainer/CardContainer" instance=ExtResource("2_uaayf")]
-unique_name_in_owner = true
-layout_mode = 2
-drive_name = "External Drive (E:)"
-max_capacity_gb = 1000.0
-used_capacity_gb = 120.0
 
 [node name="DriveDetailView" type="VBoxContainer" parent="MainVBox"]
 custom_minimum_size = Vector2(400, 900)
@@ -71,7 +78,7 @@ text = "<"
 [node name="SelectedDriveLabel" type="Label" parent="MainVBox/DriveDetailView/SubHeaderHBox"]
 unique_name_in_owner = true
 layout_mode = 2
-text = "Local Server (A:)"
+text = "Internal Drive"
 
 [node name="FileScrollContainer" type="ScrollContainer" parent="MainVBox/DriveDetailView"]
 custom_minimum_size = Vector2(400, 900)
@@ -83,6 +90,7 @@ custom_minimum_size = Vector2(400, 900)
 layout_mode = 2
 
 [node name="ManageButton" type="Button" parent="MainVBox"]
+unique_name_in_owner = true
 layout_mode = 2
 text = "Manage Storage
 "

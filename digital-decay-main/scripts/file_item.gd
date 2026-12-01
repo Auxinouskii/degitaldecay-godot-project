@@ -7,6 +7,7 @@ extends Resource
 @export var title: String               # File name, e.g., "research_paper_1998.pdf"
 @export var size_in_bytes: int          # File size in bytes, e.g., 35651584 (approx. 34MB)
 @export var file_type: String           # File category/type, e.g., "History", "Log", "Media"
+@export var subject: String = ""        # Human-readable subject/category shown in the workspace
 @export var content_description: String # File content summary or text preview
 @export var icon_texture: Texture2D     # Icon shown on file cards
 
@@ -14,39 +15,54 @@ extends Resource
 @export var created_date: String = ""   # Automatic creation date string, e.g., "06/17/2008"
 @export var stored_location: String = ""# Current storage location (e.g., "local_server", "cloud", "usb", etc.)
 @export var is_corrupted: bool = false  # Whether the file is corrupted
+@export var is_malicious: bool = false # Whether a full scan should flag this file as malicious
+@export var is_virus: bool = false
+@export var is_virus_revealed: bool = false
 @export var day_received: int = 1       # Linked to the game day calendar (e.g., Day 2)
 
 # --- VERIFICATION & ARCHIVE DATA ---
-@export var is_verified: bool = false     # 是否已经被首次 Verify
-@export var integrity: float = 100.0      # 完整度百分比 (80.0 ~ 100.0)
-@export var format_status: String = ""    # "Compatible" 或 "Outdated"
-@export var backups: int = 0              # 备份数量 (初始 0)
-@export var last_verified_day: int = -1   # 上次验证时的天数
+@export var is_verified: bool = false     # Whether the file has been verified.
+@export var integrity: float = 100.0      # Integrity percentage (80.0 to 100.0).
+@export var format_status: String = ""    # "Compatible" or "Outdated".
+@export var backups: int = 0              # Number of backups (initially 0).
+@export var last_verified_day: int = -1   # Day of the most recent verification.
+@export var integrity_initialized: bool = false
+@export var pending_integrity_loss: float = 0.0
 
-## 首次验证初始化 (首次点击 Verify 时触发注册)
+## Initialize file data on its first verification.
 func initialize_verification(current_day: int):
 	if is_verified:
 		return
 		
 	is_verified = true
-	# 首次生成：完整度在 76.0% ~ 100.0% 之间
-	integrity = randf_range(76.0, 100.0)
-	# 随机 Compatible / Outdated
+	# Generate initial integrity once, then apply damage accumulated before verification.
+	if not integrity_initialized:
+		integrity = randf_range(76.0, 100.0)
+		integrity = maxf(integrity - pending_integrity_loss, 0.0)
+		pending_integrity_loss = 0.0
+		integrity_initialized = true
+		_update_corruption_flag()
+	# Randomly choose Compatible or Outdated.
 	format_status = "Compatible" if randf() > 0.5 else "Outdated"
 	backups = 0
 	last_verified_day = current_day
 
-## 每日自然损耗更新 (由 Calendar / FileManager 每天跨天时调用)
+## Apply daily natural degradation when Calendar or FileManager advances the day.
 func update_daily_decay():
 	if not is_verified:
 		return
-		
-	# 每天掉 0.5%
-	integrity -= 0.5
-	if integrity < 0.0:
-		integrity = 0.0
-		
-	# 低于 75% 触发损毁标志
+	apply_corruption(0.5)
+
+func apply_corruption(amount: float) -> void:
+	if amount <= 0.0:
+		return
+	if integrity_initialized:
+		integrity = clampf(integrity - amount, 0.0, 100.0)
+		_update_corruption_flag()
+	else:
+		pending_integrity_loss += amount
+
+func _update_corruption_flag() -> void:
 	if integrity < 75.0:
 		is_corrupted = true
 

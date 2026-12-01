@@ -1,5 +1,7 @@
 extends Control
 
+signal unread_state_changed(has_unread: bool)
+
 const INBOX_BASE = preload("res://assets/final/mails/inbox_base.png")
 const EMAIL_BACKGROUND = preload("res://assets/final/mails/Email_bg.png")
 const RETURN_BUTTON = preload("res://assets/final/mails/email_returnbutton.png")
@@ -46,6 +48,7 @@ var long_email_content: TextureRect
 var return_button: TextureButton
 var embedded_return_button: Button
 var read_status: Array[bool] = [false, false, false, false, false, false, false]
+var available_email_numbers: Array[int] = [1, 2, 3]
 
 func _ready():
 	visible = false
@@ -54,6 +57,14 @@ func _ready():
 	get_viewport().size_changed.connect(_on_viewport_size_changed)
 	if not GameCalendar.day_changed.is_connected(_on_day_changed):
 		GameCalendar.day_changed.connect(_on_day_changed)
+	_grant_calendar_emails(GameCalendar.current_day)
+	_emit_unread_state()
+
+func receive_email(email_number: int) -> void:
+	if email_number < 1 or email_number > UNREAD_ROW_IMAGES.size():
+		return
+	_add_email(email_number)
+	_refresh_inbox_rows()
 
 func toggle_for(_anchor_button: Control):
 	if visible:
@@ -156,7 +167,8 @@ func _refresh_inbox_rows():
 		return
 	for child in inbox_rows.get_children():
 		child.queue_free()
-	for index in range(_available_email_count()):
+	for email_number in available_email_numbers:
+		var index := email_number - 1
 		var row = TextureButton.new()
 		row.ignore_texture_size = true
 		row.stretch_mode = TextureButton.STRETCH_SCALE
@@ -168,21 +180,36 @@ func _refresh_inbox_rows():
 		row.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		row.pressed.connect(_open_email.bind(index))
 		inbox_rows.add_child(row)
+	_emit_unread_state()
 
-func _available_email_count() -> int:
-	if GameCalendar.current_day < 2:
-		return 3
-	if GameCalendar.current_day < 4:
-		return 5
-	if GameCalendar.current_day < 6:
-		return 6
-	return UNREAD_ROW_IMAGES.size()
 
-func _on_day_changed(_day: int, _week: int, _day_in_week: int):
+func _grant_calendar_emails(day_number: int) -> void:
+	if day_number >= 6:
+		_add_email(6)
+		_add_email(7)
+
+func _add_email(email_number: int) -> void:
+	if not available_email_numbers.has(email_number):
+		available_email_numbers.append(email_number)
+		available_email_numbers.sort()
+
+func _on_day_changed(day_number: int, _week: int, _day_in_week: int):
+	_grant_calendar_emails(day_number)
 	_refresh_inbox_rows()
+
+func has_unread_messages() -> bool:
+	for email_number in available_email_numbers:
+		var index := email_number - 1
+		if not read_status[index]:
+			return true
+	return false
+
+func _emit_unread_state():
+	unread_state_changed.emit(has_unread_messages())
 
 func _open_email(index: int):
 	read_status[index] = true
+	_emit_unread_state()
 	inbox_page.visible = false
 	detail_page.visible = true
 	detail_image.visible = index > 0

@@ -1,4 +1,4 @@
-[gd_scene load_steps=10 format=3 uid="uid://cmsptq5fdymf0"]
+[gd_scene load_steps=18 format=3 uid="uid://cmsptq5fdymf0"]
 
 [ext_resource type="PackedScene" uid="uid://dulsqtqhsedh1" path="res://scenes/Left_IncomingFilesPanel.tscn" id="1_jyhfs"]
 [ext_resource type="PackedScene" uid="uid://d31j4af3drr5c" path="res://scenes/FileCard.tscn" id="2_tbgi4"]
@@ -9,6 +9,27 @@
 [ext_resource type="PackedScene" path="res://scenes/CalendarPopup.tscn" id="7_calendar"]
 [ext_resource type="PackedScene" path="res://scenes/NewsPopup.tscn" id="8_news"]
 [ext_resource type="PackedScene" path="res://scenes/MailPopup.tscn" id="9_mail"]
+[ext_resource type="PackedScene" path="res://scenes/StartScreenController.tscn" id="10_start"]
+[ext_resource type="Texture2D" uid="uid://bycgnq60ovtql" path="res://assets/final/screens/BACKGROUND.png" id="11_background"]
+[ext_resource type="Texture2D" uid="uid://lj10dlc81u75" path="res://assets/final/screens/leftpanel.png" id="12_left_panel"]
+[ext_resource type="Texture2D" uid="uid://yjpeutlm6s2s" path="res://assets/final/screens/rightpanel.png" id="13_right_panel"]
+[ext_resource type="Script" uid="uid://d11evgae4m02l" path="res://scripts/day2_blizzard_event.gd" id="14_blizzard"]
+
+[sub_resource type="StyleBoxTexture" id="LeftPanelSkin"]
+content_margin_left = 20.0
+content_margin_top = 92.0
+content_margin_right = 20.0
+content_margin_bottom = 12.0
+texture = ExtResource("12_left_panel")
+
+[sub_resource type="StyleBoxEmpty" id="TransparentPanel"]
+
+[sub_resource type="StyleBoxTexture" id="RightPanelSkin"]
+content_margin_left = 18.0
+content_margin_top = 92.0
+content_margin_right = 18.0
+content_margin_bottom = 12.0
+texture = ExtResource("13_right_panel")
 
 [node name="Main_Workstation" type="Control"]
 layout_mode = 3
@@ -18,13 +39,29 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 
-[node name="RootLayout" type="VBoxContainer" parent="."]
+[node name="DesktopBackground" type="TextureRect" parent="."]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
+mouse_filter = 2
+texture = ExtResource("11_background")
+expand_mode = 1
+
+[node name="RootLayout" type="VBoxContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 42.0
+offset_top = 90.0
+offset_right = -42.0
+offset_bottom = -84.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/separation = 20
 
 [node name="MainLayout" type="HBoxContainer" parent="RootLayout"]
 layout_mode = 2
@@ -34,6 +71,8 @@ theme_override_constants/separation = 10
 [node name="LeftPanel" type="PanelContainer" parent="RootLayout/MainLayout"]
 layout_mode = 2
 size_flags_horizontal = 3
+size_flags_stretch_ratio = 0.405
+theme_override_styles/panel = SubResource("LeftPanelSkin")
 
 [node name="Left_IncomingFilesPanel" parent="RootLayout/MainLayout/LeftPanel" instance=ExtResource("1_jyhfs")]
 layout_mode = 2
@@ -42,7 +81,7 @@ file_card_scene = ExtResource("2_tbgi4")
 [node name="MidPanel" type="PanelContainer" parent="RootLayout/MainLayout"]
 layout_mode = 2
 size_flags_horizontal = 3
-size_flags_stretch_ratio = 2.0
+theme_override_styles/panel = SubResource("TransparentPanel")
 
 [node name="ArchiveWorkspace" parent="RootLayout/MainLayout/MidPanel" instance=ExtResource("3_jyhfs")]
 layout_mode = 2
@@ -50,47 +89,40 @@ layout_mode = 2
 [node name="RightPanel" type="PanelContainer" parent="RootLayout/MainLayout"]
 layout_mode = 2
 size_flags_horizontal = 3
+size_flags_stretch_ratio = 0.583
+theme_override_styles/panel = SubResource("RightPanelSkin")
 
 [node name="StorageNetworkPanel" parent="RootLayout/MainLayout/RightPanel" instance=ExtResource("4_tefeu")]
 layout_mode = 2
 
-[node name="BottomBar" parent="RootLayout" instance=ExtResource("5_bottom")]
-layout_mode = 2
-size_flags_horizontal = 1
-size_flags_vertical = 1
+[node name="BottomBar" parent="." instance=ExtResource("5_bottom")]
+layout_mode = 1
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = -64.0
+grow_horizontal = 2
 
 [node name="ManageStorageScreen" parent="." instance=ExtResource("6_manage")]
 unique_name_in_owner = true
 layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
 
 [node name="CalendarPopup" parent="." instance=ExtResource("7_calendar")]
 unique_name_in_owner = true
 layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
 
 [node name="NewsPopup" parent="." instance=ExtResource("8_news")]
 unique_name_in_owner = true
 layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
 
 [node name="MailPopup" parent="." instance=ExtResource("9_mail")]
 unique_name_in_owner = true
 layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
+
+[node name="StartScreenController" parent="." instance=ExtResource("10_start")]
+unique_name_in_owner = true
+layout_mode = 1
+
+[node name="Day2BlizzardEvent" type="Node" parent="."]
+script = ExtResource("14_blizzard")

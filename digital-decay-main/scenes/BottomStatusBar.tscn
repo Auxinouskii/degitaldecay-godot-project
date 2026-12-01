@@ -7,7 +7,7 @@
 [ext_resource type="Texture2D" path="res://assets/final/bars/bar_calendarbutton.png" id="5_calendar"]
 
 [node name="BottomStatusBar" type="PanelContainer"]
-custom_minimum_size = Vector2(0, 36)
+custom_minimum_size = Vector2(0, 64)
 layout_mode = 2
 script = ExtResource("1_script")
 

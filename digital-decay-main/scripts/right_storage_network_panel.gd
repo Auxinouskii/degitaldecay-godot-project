@@ -1,14 +1,14 @@
 class_name StorageNetworkPanel
 extends Control
 
-# 预加载你的 FileCard 场景
-const FILE_CARD_SCENE = preload("res://scenes/FileCard.tscn") # 👈 请修改为你真实的 FileCard.tscn 路径
+# Preload the FileCard scene.
+const FILE_CARD_SCENE = preload("res://scenes/FileCard.tscn") # Update this path if the scene is moved.
 
-# 视图控制
+# View controls.
 @onready var drive_list_view: VBoxContainer = $MainVBox/DriveListView
 @onready var drive_detail_view: VBoxContainer = $MainVBox/DriveDetailView
 
-# 驱动器卡片
+# Drive cards.
 @onready var drive_cards: Array[StorageItemCard] = [
 	%InternalDriveCard,
 	%ExternalDriveCard,
@@ -17,9 +17,9 @@ const FILE_CARD_SCENE = preload("res://scenes/FileCard.tscn") # 👈 请修改�
 	%USBCard
 ]
 
-# 详情页 UI
+# Drive detail page UI.
 @onready var back_button: Button = %BackButton
-@onready var manage_button: Button = %ManageButton
+@onready var manage_button: TextureButton = %ManageButton
 @onready var selected_drive_label: Label = %SelectedDriveLabel
 @onready var file_list_vbox: VBoxContainer = %FileListVBox
 
@@ -27,24 +27,24 @@ var current_selected_card: StorageItemCard = null
 
 
 func _ready():
-	# 初始化视图状态
+	# Initialize the view state.
 	drive_list_view.show()
 	drive_detail_view.hide()
 	
-	# 绑定返回按钮事件
+	# Connect the Back button.
 	if back_button:
 		back_button.pressed.connect(_on_back_button_pressed)
 	if manage_button:
 		manage_button.pressed.connect(_on_manage_button_pressed)
 	
-	# 为 4 个驱动器卡片绑定点击信号/事件
+	# Connect click signals or input handlers for the drive cards.
 	for card in drive_cards:
 		if card:
-			# 如果 StorageItemCard 内部定义了 signal card_clicked(card)
+			# Prefer the StorageItemCard card_clicked signal when available.
 			if card.has_signal("card_clicked"):
 				card.card_clicked.connect(_open_drive_detail)
 			else:
-				# 兼容处理：监听 gui_input
+				# Otherwise, listen for gui_input.
 				card.gui_input.connect(func(event):
 					if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
 						_open_drive_detail(card)
@@ -55,6 +55,12 @@ func _ready():
 		file_manager.file_moved.connect(_on_file_moved_in_manager)
 		file_manager.file_deleted.connect(_on_file_deleted_from_manager)
 		file_manager.backup_created.connect(_on_backup_created_in_manager)
+	for card in drive_cards:
+		if card and not card.repair_state_changed.is_connected(_on_drive_repair_state_changed):
+			card.repair_state_changed.connect(_on_drive_repair_state_changed)
+	var manage_screen = get_tree().current_scene.get_node_or_null("ManageStorageScreen")
+	if manage_screen and not manage_screen.repair_storage_requested.is_connected(_on_repair_storage_requested):
+		manage_screen.repair_storage_requested.connect(_on_repair_storage_requested)
 
 
 func _on_manage_button_pressed():
@@ -63,18 +69,20 @@ func _on_manage_button_pressed():
 		manage_screen.open_manage_storage(drive_cards)
 
 
-# 打开选中的驱动器详情
+# Open the selected drive details.
 func _open_drive_detail(card: StorageItemCard):
+	if card == null or card.is_repairing or card.is_weather_unavailable:
+		return
 	current_selected_card = card
 	
-	# 1. 更新顶部 Header 标题为当前介质名字
+	# 1. Update the header with the selected drive name.
 	if selected_drive_label:
 		selected_drive_label.text = card.drive_name
 		
-	# 2. 渲染真实存入的文件列表
+	# 2. Render the stored files.
 	_render_drive_files(card)
 	
-	# 3. 切换视图
+	# 3. Switch views.
 	drive_list_view.hide()
 	drive_detail_view.show()
 
@@ -83,9 +91,15 @@ func _render_drive_files(card: StorageItemCard):
 	if file_list_vbox == null:
 		return
 		
-	# 清空旧视图
+	# Clear the previous view.
 	for child in file_list_vbox.get_children():
 		child.queue_free()
+	if card.is_repairing or card.is_weather_unavailable:
+		var repairing_label = Label.new()
+		repairing_label.text = "This drive is unavailable due to extreme weather." if card.is_weather_unavailable else "This drive is currently being repaired."
+		repairing_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		file_list_vbox.add_child(repairing_label)
+		return
 		
 	if card.stored_files.size() == 0:
 		var empty_lbl = Label.new()
@@ -95,12 +109,12 @@ func _render_drive_files(card: StorageItemCard):
 		file_list_vbox.add_child(empty_lbl)
 		return
 
-	# 渲染卡片
+	# Render a card for each file.
 	for file in card.stored_files:
 		var file_card_instance = FILE_CARD_SCENE.instantiate()
 		file_list_vbox.add_child(file_card_instance)
 		
-		# 传入 file 引用，自动绑定 UI 和拖拽数据包
+		# Pass the file resource so the card can bind its data and drag payload.
 		if file_card_instance.has_method("setup"):
 			file_card_instance.setup(file)
 
@@ -112,14 +126,14 @@ func name_lbl_or_size(size_lbl: Label, file: FileItem):
 		size_lbl.text = "%.2f MB" % (file.size_in_bytes / (1024.0 * 1024.0))
 
 
-# 返回驱动器列表
+# Return to the drive list.
 func _on_back_button_pressed():
 	drive_detail_view.hide()
 	drive_list_view.show()
 	current_selected_card = null
 
 
-# 外部 API：在文件成功存入介质时调用，实时刷一次 UI（如果当前正好在该介质的详情页）
+# External API called after storing a file; refresh the open drive details immediately.
 func refresh_current_view():
 	if drive_detail_view.visible and current_selected_card:
 		_render_drive_files(current_selected_card)
@@ -127,20 +141,20 @@ func add_file_to_drive(file: FileItem, drive_type: String):
 	var target_card = _get_drive_card(drive_type)
 			
 	if target_card:
-		# 1. 动态将文件存入该驱动器卡片，更新已用容量数字与进度条
+		# 1. Add the file to the drive card and update its used capacity and progress bar.
 		target_card.add_stored_file(file)
 		
-		# 2. 如果当前右侧面板正好打开着这个驱动器的文件列表详情页，实时刷新显示
+		# 2. Refresh the file list if this drive's details are currently open.
 		if drive_detail_view.visible and current_selected_card == target_card:
 			_render_drive_files(target_card)
 func _on_file_stored_in_manager(file: FileItem, location_id: String):
 	var target_card = _get_drive_card(location_id)
 			
 	if target_card:
-		# 1. 讲文件加入卡片内部数组，更新容量与 UI
+		# 1. Add the file to the card and update its capacity and UI.
 		target_card.add_stored_file(file)
 		
-		# 2. 如果当前玩家正好打开了该卡片的详情页，实时刷新显示 FileCard 列表
+		# 2. Refresh the FileCard list if the player currently has this drive open.
 		if drive_detail_view.visible and current_selected_card == target_card:
 			_render_drive_files(target_card)
 
@@ -155,9 +169,17 @@ func _on_file_deleted_from_manager(file: FileItem):
 func _on_backup_created_in_manager(_original_file: FileItem, backup_copy: FileItem, location_id: String):
 	_on_file_stored_in_manager(backup_copy, location_id)
 
+func _on_repair_storage_requested(card: StorageItemCard):
+	if card and card.begin_storage_repair() and current_selected_card == card:
+		_on_back_button_pressed()
+
+func _on_drive_repair_state_changed(card: StorageItemCard):
+	if card and (card.is_repairing or card.is_weather_unavailable) and current_selected_card == card:
+		_on_back_button_pressed()
+
 func remove_file_from_drive(location_id: String, file: FileItem):
 	var target_card = _get_drive_card(location_id)
-	if target_card == null:
+	if target_card == null or target_card.is_weather_unavailable:
 		return
 
 	target_card.remove_stored_file(file)
@@ -166,7 +188,7 @@ func remove_file_from_drive(location_id: String, file: FileItem):
 
 func restore_file_to_drive(location_id: String, file: FileItem):
 	var target_card = _get_drive_card(location_id)
-	if target_card == null:
+	if target_card == null or target_card.is_weather_unavailable:
 		return
 
 	target_card.add_stored_file(file)

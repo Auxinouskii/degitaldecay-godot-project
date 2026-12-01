@@ -10,6 +10,42 @@ const CARD_BG = Color("#f3f0fb")
 const TEXT_COLOR = Color("#191824")
 const MUTED_TEXT = Color("#686576")
 const TRACK_COLOR = Color("#c8c2d6")
+const REPAIR_MODAL_BG = preload("res://assets/final/managestorage/ms_notification_base.png")
+const REPAIR_CANCEL_TEXTURE = preload("res://assets/final/managestorage/ms_cancelbutton.png")
+const REPAIR_CONFIRM_TEXTURE = preload("res://assets/final/managestorage/ms_repairbutton.png")
+const REPAIR_ESTIMATE_TEXTURE = preload("res://assets/final/managestorage/ms_est.png")
+const SCAN_CONFIRMATION_TEXTURE = preload("res://assets/final/managestorage/startfullstoragescanwindow.png")
+const REPAIR_DRIVE_TEXTURES = {
+	"Internal Drive": preload("res://assets/final/managestorage/ms_internaldrive.png"),
+	"External Drive": preload("res://assets/final/managestorage/ms_externaldrive.png"),
+	"Cloud Storage": preload("res://assets/final/managestorage/ms_cloudstorage.png"),
+	"Local Server": preload("res://assets/final/managestorage/ms_localserver.png"),
+	"USB": preload("res://assets/final/managestorage/ms_usb.png")
+}
+
+class CircularScanGauge extends Control:
+	const TRACK_COLOR := Color("#c8c2d6")
+	const PROGRESS_COLOR := Color("#5b5cf6")
+	const RING_WIDTH := 16.0
+	var progress: float = 0.0
+
+	func set_progress(value: float):
+		progress = clampf(value, 0.0, 1.0)
+		queue_redraw()
+
+	func _draw():
+		var center = size * 0.5
+		var radius = minf(size.x, size.y) * 0.5 - RING_WIDTH * 0.5 - 2.0
+		draw_arc(center, radius, 0.0, TAU, 96, TRACK_COLOR, RING_WIDTH, true)
+		if progress <= 0.0:
+			return
+		var start_angle = -PI * 0.5
+		var end_angle = start_angle + TAU * progress
+		var point_count = maxi(2, int(ceil(96.0 * progress)))
+		draw_arc(center, radius, start_angle, end_angle, point_count, PROGRESS_COLOR, RING_WIDTH, true)
+		if progress < 1.0:
+			var end_point = center + Vector2(cos(end_angle), sin(end_angle)) * radius
+			draw_circle(end_point, RING_WIDTH * 0.5, PROGRESS_COLOR)
 
 var drive_cards: Array[StorageItemCard] = []
 var drive_buttons: Array[Button] = []
@@ -25,11 +61,25 @@ var capacity_bar: ProgressBar
 var health_value_label: Label
 var wear_value_label: Label
 var degradation_value_label: Label
+var repair_button: Button
+var repair_status_label: Label
+var repair_confirmation_overlay: Control
+var repair_confirmation_drive_art: TextureRect
+var pending_repair_drive: StorageItemCard
+var scan_confirmation_overlay: Control
 var scan_total_label: Label
 var scan_never_label: Label
 var scan_stale_label: Label
 var scan_selected_label: Label
 var scan_estimate_label: Label
+var scan_ring: CircularScanGauge
+var scan_caption_label: Label
+var scan_result_label: Label
+var begin_scan_button: Button
+var is_scanning: bool = false
+var scan_elapsed_seconds: float = 0.0
+var scan_duration_seconds: float = 0.0
+var ui_refresh_elapsed: float = 0.0
 var stats_tab: Button
 var scan_tab: Button
 
@@ -37,13 +87,36 @@ func _ready():
 	visible = false
 	_build_interface()
 
+func _process(delta: float):
+	if is_scanning and GameCalendar.is_timer_running:
+		scan_elapsed_seconds += delta * GameCalendar.time_scale
+		var scan_progress = clampf(scan_elapsed_seconds / scan_duration_seconds, 0.0, 1.0)
+		scan_ring.set_progress(scan_progress)
+		scan_selected_label.text = "%d%%" % int(floor(scan_progress * 100.0))
+		scan_caption_label.text = "Scanning"
+		if scan_elapsed_seconds >= scan_duration_seconds:
+			_complete_full_scan()
+	if visible and stats_page.visible:
+		ui_refresh_elapsed += delta
+		if ui_refresh_elapsed >= 0.25:
+			ui_refresh_elapsed = 0.0
+			if selected_drive and selected_drive.is_repairing:
+				_update_repair_controls()
+
 func open_manage_storage(drives: Array[StorageItemCard]):
 	drive_cards = drives
+	for drive in drive_cards:
+		if drive and not drive.repair_state_changed.is_connected(_on_drive_repair_state_changed):
+			drive.repair_state_changed.connect(_on_drive_repair_state_changed)
 	_build_drive_selector()
 	_refresh_scan_data()
 	_show_stats_page()
-	if not drive_cards.is_empty():
-		_select_drive(drive_cards[0])
+	selected_drive = null
+	for drive in drive_cards:
+		if drive and not drive.is_repairing:
+			_select_drive(drive)
+			break
+	_update_repair_controls()
 	show()
 	move_to_front()
 
@@ -73,6 +146,8 @@ func _build_interface():
 	scan_page.visible = false
 	_fill(scan_page)
 	page_host.add_child(scan_page)
+	_build_repair_confirmation_dialog()
+	_build_scan_confirmation_dialog()
 
 func _build_header() -> PanelContainer:
 	var header = PanelContainer.new()
@@ -178,7 +253,7 @@ func _build_stats_page() -> Control:
 	var health_card = _metric_card("Storage Health", "—")
 	health_value_label = health_card.value
 	metric_row.add_child(health_card.panel)
-	var wear_card = _metric_card("Wear Level", "—")
+	var wear_card = _metric_card("Storage Integrity", "—")
 	wear_value_label = wear_card.value
 	metric_row.add_child(wear_card.panel)
 	var degradation_card = _metric_card("Daily Degradation Rate", "0.5%")
@@ -199,11 +274,11 @@ func _build_stats_page() -> Control:
 
 	var footer = HBoxContainer.new()
 	footer.add_child(_spacer())
-	var repair_button = _action_button("Repair Storage")
-	repair_button.pressed.connect(func():
-		if selected_drive != null:
-			repair_storage_requested.emit(selected_drive)
-	)
+	repair_status_label = _label("Repair takes 1 min; the drive is unavailable during repair.", 12, MUTED_TEXT)
+	footer.add_child(repair_status_label)
+	footer.add_child(_spacer())
+	repair_button = _action_button("Repair Storage")
+	repair_button.pressed.connect(_on_repair_button_pressed)
 	footer.add_child(repair_button)
 	right.add_child(footer)
 	return margin
@@ -254,32 +329,38 @@ func _build_scan_page() -> Control:
 	right.add_theme_constant_override("separation", 14)
 	content.add_child(right)
 
-	var gauge = PanelContainer.new()
+	var gauge = Control.new()
 	gauge.custom_minimum_size = Vector2(250, 250)
 	gauge.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	gauge.add_theme_stylebox_override("panel", _panel_style(PAGE_BG, 128, TRACK_COLOR, 16))
 	right.add_child(gauge)
+	scan_ring = CircularScanGauge.new()
+	scan_ring.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	gauge.add_child(scan_ring)
 	var gauge_content = VBoxContainer.new()
+	gauge_content.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	gauge_content.alignment = BoxContainer.ALIGNMENT_CENTER
 	gauge_content.add_theme_constant_override("separation", 0)
+	gauge_content.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	gauge.add_child(gauge_content)
-	var marker = _label("●", 20, ACCENT)
-	marker.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	gauge_content.add_child(marker)
 	scan_selected_label = _label("0", 56, TEXT_COLOR)
 	scan_selected_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	gauge_content.add_child(scan_selected_label)
-	var selected_caption = _label("Files selected", 16, MUTED_TEXT)
-	selected_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	gauge_content.add_child(selected_caption)
+	scan_caption_label = _label("Files selected", 16, MUTED_TEXT)
+	scan_caption_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	gauge_content.add_child(scan_caption_label)
 
-	var begin_button = _action_button("Begin Scan")
-	begin_button.custom_minimum_size.x = 170
-	begin_button.pressed.connect(func(): begin_scan_requested.emit())
-	right.add_child(begin_button)
+	begin_scan_button = _action_button("Begin Scan")
+	begin_scan_button.custom_minimum_size.x = 170
+	begin_scan_button.pressed.connect(_on_begin_scan_pressed)
+	right.add_child(begin_scan_button)
 	scan_estimate_label = _label("Estimated time: 0 sec", 13, MUTED_TEXT)
 	scan_estimate_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	right.add_child(scan_estimate_label)
+	scan_result_label = _label("", 12, MUTED_TEXT)
+	scan_result_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	scan_result_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	scan_result_label.visible = false
+	right.add_child(scan_result_label)
 	return margin
 
 func _build_drive_selector():
@@ -295,20 +376,35 @@ func _build_drive_selector():
 		button.text = "%s    %s    %s" % [_drive_glyph(drive.drive_name), drive.drive_name, _format_size(drive.max_capacity_gb)]
 		button.custom_minimum_size.y = 38
 		button.pressed.connect(_select_drive.bind(drive))
+		button.disabled = drive.is_repairing or drive.is_weather_unavailable
+		if drive.is_repairing:
+			button.text += "    (Repairing)"
+		elif drive.is_weather_unavailable:
+			button.text += "    (Unavailable)"
 		drive_list.add_child(button)
 		drive_buttons.append(button)
 		drive_button_cards.append(drive)
 	_update_drive_button_styles()
 
 func _select_drive(drive: StorageItemCard):
+	if drive == null or drive.is_repairing or drive.is_weather_unavailable:
+		return
 	selected_drive = drive
 	_update_drive_button_styles()
 	_update_drive_stats()
+	_update_repair_controls()
 
 func _update_drive_button_styles():
 	for i in range(drive_buttons.size()):
 		var button = drive_buttons[i]
-		var selected = drive_button_cards[i] == selected_drive
+		var drive = drive_button_cards[i]
+		var selected = drive == selected_drive
+		button.disabled = drive.is_repairing or drive.is_weather_unavailable
+		button.text = "%s    %s    %s" % [_drive_glyph(drive.drive_name), drive.drive_name, _format_size(drive.max_capacity_gb)]
+		if drive.is_repairing:
+			button.text += "    (Repairing)"
+		elif drive.is_weather_unavailable:
+			button.text += "    (Unavailable)"
 		button.add_theme_stylebox_override("normal", _panel_style(Color("#d4d0e2") if selected else Color("#e2def0"), 8))
 		button.add_theme_stylebox_override("hover", _panel_style(Color("#d4d0e2"), 8))
 		button.add_theme_stylebox_override("pressed", _panel_style(Color("#c8c4dc"), 8))
@@ -335,21 +431,21 @@ func _update_drive_stats():
 	var average_integrity = integrity_total / files.size() if not files.is_empty() else 100.0
 	var security = float(not_corrupted_count) / files.size() * 100.0 if not files.is_empty() else 100.0
 	var accessibility = float(verified_count) / files.size() * 100.0 if not files.is_empty() else 100.0
-	var wear = 100.0 - average_integrity
+	var wear = selected_drive.storage_integrity
 
 	drive_title_label.text = selected_drive.drive_name
 	capacity_label.text = "%s of %s used" % [_format_size(used_gb), _format_size(max_gb)]
 	capacity_bar.value = capacity_ratio
 	health_value_label.text = "%.0f%%" % average_integrity
 	wear_value_label.text = "%.0f%%" % wear
-	degradation_value_label.text = "0.5% / day"
+	degradation_value_label.text = "%.1f%% / day" % selected_drive.get_daily_integrity_degradation()
 	_set_segments("capacity", capacity_ratio)
 	_set_segments("security", security)
 	_set_segments("accessibility", accessibility)
 	_set_segments("performance", average_integrity)
 
 func _refresh_scan_data():
-	var all_files: Array[FileItem] = FileManager.registered_files
+	var all_files = _get_stored_files()
 	var never_verified = 0
 	var stale_verified = 0
 	for file in all_files:
@@ -363,6 +459,270 @@ func _refresh_scan_data():
 		scan_stale_label.text = "%d files" % stale_verified
 		scan_selected_label.text = str(all_files.size())
 		scan_estimate_label.text = "Estimated time: %d sec" % (all_files.size() * 3)
+
+func _get_stored_files() -> Array[FileItem]:
+	var files: Array[FileItem] = []
+	for drive in drive_cards:
+		if drive and not drive.is_weather_unavailable:
+			files.append_array(drive.stored_files)
+	return files
+
+func _on_repair_button_pressed():
+	if selected_drive == null or selected_drive.is_repairing or selected_drive.is_weather_unavailable:
+		return
+	pending_repair_drive = selected_drive
+	var drive_texture: Texture2D = REPAIR_DRIVE_TEXTURES.get(pending_repair_drive.drive_name, REPAIR_DRIVE_TEXTURES["USB"])
+	repair_confirmation_drive_art.texture = drive_texture
+	repair_confirmation_overlay.show()
+	repair_confirmation_overlay.move_to_front()
+
+func _build_repair_confirmation_dialog():
+	repair_confirmation_overlay = Control.new()
+	repair_confirmation_overlay.visible = false
+	repair_confirmation_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	_fill(repair_confirmation_overlay)
+	add_child(repair_confirmation_overlay)
+
+	var dimmer = ColorRect.new()
+	dimmer.color = Color(0.08, 0.07, 0.12, 0.30)
+	dimmer.mouse_filter = Control.MOUSE_FILTER_STOP
+	_fill(dimmer)
+	repair_confirmation_overlay.add_child(dimmer)
+
+	var centering = CenterContainer.new()
+	_fill(centering)
+	repair_confirmation_overlay.add_child(centering)
+
+	var modal = Control.new()
+	modal.custom_minimum_size = Vector2(405, 217)
+	modal.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	modal.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	centering.add_child(modal)
+
+	var background = TextureRect.new()
+	background.texture = REPAIR_MODAL_BG
+	background.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	background.stretch_mode = TextureRect.STRETCH_SCALE
+	background.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_fill(background)
+	modal.add_child(background)
+
+	var content = MarginContainer.new()
+	_set_margins(content, 34, 3, 34, 11)
+	_fill(content)
+	modal.add_child(content)
+	var layout = VBoxContainer.new()
+	layout.alignment = BoxContainer.ALIGNMENT_CENTER
+	layout.add_theme_constant_override("separation", 0)
+	content.add_child(layout)
+
+	repair_confirmation_drive_art = TextureRect.new()
+	repair_confirmation_drive_art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	repair_confirmation_drive_art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	repair_confirmation_drive_art.custom_minimum_size = Vector2(337, 142)
+	repair_confirmation_drive_art.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	repair_confirmation_drive_art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layout.add_child(repair_confirmation_drive_art)
+
+	var estimate = TextureRect.new()
+	estimate.texture = REPAIR_ESTIMATE_TEXTURE
+	estimate.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	estimate.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	estimate.custom_minimum_size = Vector2(158, 13)
+	estimate.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	estimate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layout.add_child(estimate)
+
+	var button_row = HBoxContainer.new()
+	button_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	button_row.add_theme_constant_override("separation", 20)
+	layout.add_child(button_row)
+	var cancel_button = _repair_image_button(REPAIR_CANCEL_TEXTURE)
+	cancel_button.pressed.connect(_on_cancel_repair_confirmation)
+	button_row.add_child(cancel_button)
+	var confirm_repair_button = _repair_image_button(REPAIR_CONFIRM_TEXTURE)
+	confirm_repair_button.pressed.connect(_on_confirm_repair_pressed)
+	button_row.add_child(confirm_repair_button)
+
+func _repair_image_button(texture: Texture2D) -> TextureButton:
+	var button = TextureButton.new()
+	button.texture_normal = texture
+	button.texture_hover = texture
+	button.texture_pressed = texture
+	button.texture_focused = texture
+	button.ignore_texture_size = true
+	button.stretch_mode = TextureButton.STRETCH_SCALE
+	button.custom_minimum_size = Vector2(132, 31)
+	button.size = button.custom_minimum_size
+	return button
+
+func _on_cancel_repair_confirmation():
+	repair_confirmation_overlay.hide()
+	pending_repair_drive = null
+
+func _on_confirm_repair_pressed():
+	var drive_to_repair = pending_repair_drive
+	repair_confirmation_overlay.hide()
+	pending_repair_drive = null
+	if drive_to_repair == null or drive_to_repair.is_repairing or drive_to_repair.is_weather_unavailable:
+		return
+	repair_status_label.text = "Repair started. This drive is temporarily unavailable."
+	repair_storage_requested.emit(drive_to_repair)
+	_update_repair_controls()
+
+func _on_drive_repair_state_changed(drive: StorageItemCard):
+	_update_drive_button_styles()
+	if drive == selected_drive and drive.is_weather_unavailable:
+		selected_drive = null
+		for candidate in drive_cards:
+			if candidate and not candidate.is_repairing and not candidate.is_weather_unavailable:
+				_select_drive(candidate)
+				return
+		_update_drive_button_styles()
+		_update_repair_controls()
+		return
+	if selected_drive == null and drive and not drive.is_repairing and not drive.is_weather_unavailable:
+		_select_drive(drive)
+		return
+	if drive != selected_drive:
+		return
+	_update_drive_stats()
+	_update_repair_controls()
+	if not drive.is_repairing:
+		repair_status_label.text = "Repair complete. Verified files were restored up to the drive integrity."
+
+func _update_repair_controls():
+	if repair_button == null:
+		return
+	if selected_drive == null:
+		repair_button.disabled = true
+		repair_button.text = "Repair Storage"
+		return
+	if selected_drive.is_repairing or selected_drive.is_weather_unavailable:
+		repair_button.disabled = true
+		if selected_drive.is_repairing:
+			repair_button.text = "Repairing... %ds" % int(ceil(selected_drive.repair_time_remaining))
+			repair_status_label.text = "This drive is unavailable while repair is in progress."
+		else:
+			repair_button.text = "Unavailable"
+			repair_status_label.text = "Cloud Storage and Local Server are unavailable during extreme weather."
+	else:
+		repair_button.disabled = false
+		repair_button.text = "Repair Storage"
+
+func _on_begin_scan_pressed():
+	if is_scanning:
+		_cancel_full_scan()
+		return
+	scan_confirmation_overlay.show()
+	scan_confirmation_overlay.move_to_front()
+
+func _on_cancel_scan_confirmation():
+	scan_confirmation_overlay.hide()
+
+func _on_confirm_scan_pressed():
+	scan_confirmation_overlay.hide()
+	begin_scan_requested.emit()
+	scan_elapsed_seconds = 0.0
+	scan_duration_seconds = maxf(float(_get_stored_files().size()) * 3.0, 1.0)
+	is_scanning = true
+	scan_ring.set_progress(0.0)
+	scan_selected_label.add_theme_font_size_override("font_size", 56)
+	scan_selected_label.text = "0%"
+	scan_caption_label.text = "Scanning"
+	scan_result_label.hide()
+	scan_estimate_label.hide()
+	begin_scan_button.disabled = false
+	begin_scan_button.text = "Cancel"
+
+func _build_scan_confirmation_dialog():
+	scan_confirmation_overlay = Control.new()
+	scan_confirmation_overlay.name = "ScanConfirmationOverlay"
+	scan_confirmation_overlay.visible = false
+	scan_confirmation_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	_fill(scan_confirmation_overlay)
+	add_child(scan_confirmation_overlay)
+
+	var dimmer := ColorRect.new()
+	dimmer.color = Color(0.08, 0.07, 0.12, 0.30)
+	dimmer.mouse_filter = Control.MOUSE_FILTER_STOP
+	_fill(dimmer)
+	scan_confirmation_overlay.add_child(dimmer)
+
+	var centering := CenterContainer.new()
+	_fill(centering)
+	scan_confirmation_overlay.add_child(centering)
+
+	var modal := Control.new()
+	# The PNG includes transparent shadow margins. At this scale its visible card
+	# matches the 405x217 repair confirmation card.
+	var art_scale: float = 405.0 / 1682.0
+	var art_size := Vector2(2082.0, 1300.0) * art_scale
+	modal.custom_minimum_size = art_size
+	modal.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	modal.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	centering.add_child(modal)
+
+	var background := TextureRect.new()
+	background.texture = SCAN_CONFIRMATION_TEXTURE
+	background.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	background.stretch_mode = TextureRect.STRETCH_SCALE
+	background.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_fill(background)
+	modal.add_child(background)
+
+	var cancel_button := _scan_image_button()
+	cancel_button.position = Vector2(418.0, 852.0) * art_scale
+	cancel_button.custom_minimum_size = Vector2(555.0, 130.0) * art_scale
+	cancel_button.size = cancel_button.custom_minimum_size
+	cancel_button.pressed.connect(_on_cancel_scan_confirmation)
+	modal.add_child(cancel_button)
+
+	var begin_button := _scan_image_button()
+	begin_button.position = Vector2(1095.0, 852.0) * art_scale
+	begin_button.custom_minimum_size = Vector2(553.0, 130.0) * art_scale
+	begin_button.size = begin_button.custom_minimum_size
+	begin_button.pressed.connect(_on_confirm_scan_pressed)
+	modal.add_child(begin_button)
+
+func _scan_image_button() -> Button:
+	var button := Button.new()
+	button.text = ""
+	button.flat = true
+	button.focus_mode = Control.FOCUS_NONE
+	var clear_style := StyleBoxFlat.new()
+	clear_style.bg_color = Color(0, 0, 0, 0)
+	button.add_theme_stylebox_override("normal", clear_style)
+	button.add_theme_stylebox_override("hover", clear_style)
+	button.add_theme_stylebox_override("pressed", clear_style)
+	button.add_theme_stylebox_override("focus", clear_style)
+	return button
+
+func _cancel_full_scan():
+	is_scanning = false
+	scan_ring.set_progress(0.0)
+	scan_selected_label.text = str(_get_stored_files().size())
+	scan_caption_label.text = "Files selected"
+	scan_estimate_label.show()
+	scan_estimate_label.text = "Estimated time: %d sec" % (_get_stored_files().size() * 3)
+	scan_result_label.hide()
+	begin_scan_button.disabled = false
+	begin_scan_button.text = "Begin Scan"
+
+func _complete_full_scan():
+	is_scanning = false
+	scan_elapsed_seconds = scan_duration_seconds
+	scan_ring.set_progress(1.0)
+	var result = FileManager.run_full_storage_scan(_get_stored_files(), GameCalendar.current_day)
+	_refresh_scan_data()
+	scan_selected_label.text = "Done"
+	scan_selected_label.add_theme_font_size_override("font_size", 42)
+	scan_caption_label.text = "Scan complete"
+	scan_estimate_label.hide()
+	scan_result_label.text = "%d corrupted  •  %d outdated formats  •  %d malicious" % [result["corrupted"], result["outdated"], result["malicious"]]
+	scan_result_label.show()
+	begin_scan_button.disabled = false
+	begin_scan_button.text = "Scan Again"
 
 func _add_scan_count_row(parent: VBoxContainer, title: String, kind: String):
 	var row = HBoxContainer.new()
@@ -488,6 +848,9 @@ func _tab_button(text: String) -> Button:
 	button.add_theme_font_size_override("font_size", 13)
 	button.add_theme_color_override("font_color", TEXT_COLOR)
 	button.add_theme_color_override("font_hover_color", TEXT_COLOR)
+	button.add_theme_color_override("font_pressed_color", TEXT_COLOR)
+	button.add_theme_color_override("font_hover_pressed_color", TEXT_COLOR)
+	button.add_theme_color_override("font_focus_color", TEXT_COLOR)
 	return button
 
 func _action_button(text: String) -> Button:

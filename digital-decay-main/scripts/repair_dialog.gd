@@ -15,7 +15,7 @@ signal repair_finished(file: FileItem, status: String)
 @onready var no_button: Button = %NoButton
 @onready var close_button: Button = $PanelContainer/VBoxContainer/TitleBar/CloseButton
 
-# --- 自定义图标纹理资源预加载 (根据你的实际路径替换) ---
+# --- Custom icon texture resources ---
 @export var icon_success: Texture2D
 @export var icon_partial: Texture2D
 @export var icon_failed: Texture2D
@@ -29,13 +29,27 @@ func _ready():
 	no_button.pressed.connect(_on_no_pressed)
 	close_button.pressed.connect(_on_no_pressed)
 	yes_button.pressed.connect(_on_yes_pressed)
+	if not GameCalendar.extreme_weather_rain_started.is_connected(_on_extreme_weather_rain_started):
+		GameCalendar.extreme_weather_rain_started.connect(_on_extreme_weather_rain_started)
 
-# 1. 打开 UAC 授权弹窗
+func _on_extreme_weather_rain_started(_event_day: int) -> void:
+	if not visible or current_file == null or current_tween == null or not current_tween.is_running():
+		return
+	current_tween.kill()
+	current_file.apply_corruption(30.0)
+	progress_bar.hide()
+	message_label.text = "Extreme weather interrupted the repair. File integrity decreased by 30%."
+	yes_button.hide()
+	no_button.text = "Close"
+	no_button.show()
+	repair_finished.emit(current_file, "CANCELLED")
+
+# 1. Open the UAC authorization dialog.
 func open_uac_dialog(file: FileItem):
 	current_file = file
 	title_label.text = "Repair"
 	
-	# 重置为 UAC 提示样式
+	# Reset the dialog to the UAC prompt state.
 	if icon_uac_shield:
 		result_icon.texture = icon_uac_shield
 		result_icon.show()
@@ -55,18 +69,18 @@ func open_uac_dialog(file: FileItem):
 	
 	show()
 
-# 点击 No 或 X 退出
+# Close when No or X is clicked.
 func _on_no_pressed():
 	if current_tween and current_tween.is_running():
 		current_tween.kill()
 	hide()
 
-# 点击 Yes 开始修复并判定结果
+# Click Yes to start the repair and determine its result.
 func _on_yes_pressed():
 	if current_file == null:
 		return
 		
-	# 进入加载状态，隐藏确认按钮和 UAC 详情
+	# Enter the loading state and hide the confirmation button and UAC details.
 	publisher_label.hide()
 	details_button.hide()
 	yes_button.hide()
@@ -76,7 +90,7 @@ func _on_yes_pressed():
 	progress_bar.value = 0.0
 	progress_bar.show()
 	
-	# 根据文件大小确定修复时长
+	# Set the repair duration based on file size.
 	var size_mb = current_file.size_in_bytes / (1024.0 * 1024.0)
 	var duration = clampf(0.8 + size_mb * 0.08, 0.8, 3.5)
 	
@@ -90,18 +104,21 @@ func _on_yes_pressed():
 		_execute_repair_logic()
 	)
 
-# 2. 根据 Integrity 概率计算修复结果
+# 2. Determine the repair result based on file integrity.
 func _execute_repair_logic():
 	progress_bar.hide()
+	if current_file.is_virus:
+		_apply_repair_result("SUCCESS")
+		return
 	
-	# 获取当前文件的完整度 (假设 integrity 范围为 0.0 - 100.0)
+	# Get the current file integrity (the range is 0.0 to 100.0).
 	var current_integrity = current_file.integrity
-	var roll = randf() * 100.0 # 生成 0-100 的随机数
+	var roll = randf() * 100.0 # Generate a random value from 0 to 100.
 	
 	var status = ""
 	
 	if current_integrity < 30.0:
-		# 0-30: 大概率 Fail (80% Fail, 15% Partial, 5% Success)
+		# 0-30: Fail is most likely (80% fail, 15% partial, 5% success).
 		if roll < 80.0:
 			status = "FAILED"
 		elif roll < 95.0:
@@ -110,7 +127,7 @@ func _execute_repair_logic():
 			status = "SUCCESS"
 			
 	elif current_integrity <= 60.0:
-		# 30-60: 大概率 Partially Repaired (70% Partial, 15% Fail, 15% Success)
+		# 30-60: Partial repair is most likely (70% partial, 15% fail, 15% success).
 		if roll < 70.0:
 			status = "PARTIAL"
 		elif roll < 85.0:
@@ -119,7 +136,7 @@ func _execute_repair_logic():
 			status = "SUCCESS"
 			
 	else:
-		# 60-100: 大概率 Success (80% Success, 15% Partial, 5% Fail)
+		# 60-100: Success is most likely (80% success, 15% partial, 5% fail).
 		if roll < 80.0:
 			status = "SUCCESS"
 		elif roll < 95.0:
@@ -127,10 +144,10 @@ func _execute_repair_logic():
 		else:
 			status = "FAILED"
 			
-	# 根据判定结果更新文件数值与弹窗界面
+	# Update the file values and dialog based on the result.
 	_apply_repair_result(status)
 
-# 3. 展示修复结果弹窗并应用数值变化
+# 3. Show the repair result and apply the value changes.
 func _apply_repair_result(status: String):
 	result_icon.show()
 	
@@ -139,7 +156,10 @@ func _apply_repair_result(status: String):
 			title_label.text = "Repair - Completed"
 			message_label.text = "Successfully Repaired.\nAll system integrity checks passed."
 			result_icon.texture = icon_success
-			current_file.integrity = 100.0 # 修复到满值
+			current_file.integrity = 100.0 # Restore integrity to 100%.
+			current_file.integrity_initialized = true
+			current_file.pending_integrity_loss = 0.0
+			current_file.is_corrupted = false
 			
 		"PARTIAL":
 			title_label.text = "Repair - Warning"
@@ -150,9 +170,9 @@ func _apply_repair_result(status: String):
 			title_label.text = "Repair - Critical Error"
 			message_label.text = "Repair Failed.\nFile corruption exceeds maximum recoverable threshold."
 			result_icon.texture = icon_failed
-			current_file.integrity = maxf(current_file.integrity - 10.0, 0.0)
+			current_file.apply_corruption(10.0)
 			
-	# 改变按钮为单独的 "OK" 确认按钮
+	# Replace the action buttons with a single OK button.
 	no_button.text = "Close"
 	no_button.show()
 	

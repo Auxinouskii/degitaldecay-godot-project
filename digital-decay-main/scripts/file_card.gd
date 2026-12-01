@@ -1,31 +1,65 @@
 extends PanelContainer
 
 # Reference internal UI nodes
+@onready var content_layout: BoxContainer = $ContentLayout
 @onready var file_icon: TextureRect = $ContentLayout/FileIcon
 @onready var file_name_label: Label = $ContentLayout/TextLayout/FileNameLabel
 @onready var file_size_label: Label = $ContentLayout/TextLayout/FileSizeLabel
 
 # Holds the FileItem Resource bound to this card
 var file_data: FileItem
+var is_incoming_card: bool = false
 
 
 # Initialization: Called by IncomingFilesPanel or StorageNetworkPanel
-func setup(p_file_data: FileItem):
+func setup(p_file_data: FileItem, incoming_style: bool = false):
 	file_data = p_file_data
+	is_incoming_card = incoming_style
 	
-	# 如果节点尚未 ready，等待 ready 后再更新 UI
+	# If the node is not ready yet, wait until it is ready before refreshing the UI.
 	if not is_node_ready():
 		await ready
+	_configure_layout()
 		
 	update_card_ui()
 
 
-# 兼容接口（防止外部代码调用 setup_file 时报错）
-func setup_file(p_file_data: FileItem):
-	setup(p_file_data)
+# Compatibility method to support callers that still use setup_file.
+func setup_file(p_file_data: FileItem, incoming_style: bool = false):
+	setup(p_file_data, incoming_style)
+
+func _configure_layout():
+	if content_layout == null:
+		return
+	if is_incoming_card:
+		custom_minimum_size = Vector2(140, 210)
+		content_layout.vertical = true
+		content_layout.alignment = BoxContainer.ALIGNMENT_BEGIN
+		content_layout.add_theme_constant_override("separation", 8)
+		file_icon.custom_minimum_size = Vector2(128, 128)
+		file_icon.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		file_name_label.add_theme_font_size_override("font_size", 14)
+		file_name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		file_name_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		file_name_label.custom_minimum_size.y = 38
+		file_size_label.hide()
+		add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	else:
+		custom_minimum_size = Vector2(0, 60)
+		content_layout.vertical = false
+		content_layout.alignment = BoxContainer.ALIGNMENT_BEGIN
+		content_layout.add_theme_constant_override("separation", 10)
+		file_icon.custom_minimum_size = Vector2(64, 64)
+		file_icon.size_flags_horizontal = Control.SIZE_FILL
+		file_name_label.add_theme_font_size_override("font_size", 18)
+		file_name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		file_name_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+		file_name_label.custom_minimum_size.y = 0
+		file_size_label.show()
 
 
-# 刷新 UI（无论是在初始化、还是外部修改了 integrity/convert 格式后，直接调用此方法）
+# Refresh the UI after initialization or when file integrity or format changes.
 func update_card_ui():
 	if file_data == null:
 		return
@@ -39,7 +73,7 @@ func update_card_ui():
 		else:
 			file_size_label.text = _format_file_size(file_data.size_in_bytes)
 			
-	# 如果 FileItem 里有图标数据，更新图标
+	# Use the icon stored in FileItem when available.
 	if file_icon and "icon_texture" in file_data and file_data.icon_texture:
 		file_icon.texture = file_data.icon_texture
 
@@ -58,14 +92,16 @@ func _format_file_size(bytes: int) -> String:
 func _get_drag_data(_at_position: Vector2) -> Variant:
 	if file_data == null:
 		return null
+	if GameCalendar.is_storage_unavailable_due_to_weather(file_data.stored_location):
+		return null
 		
 	print("Started dragging file: ", file_data.title)
 	
-	# Package drag data (传递引用，确保在任何地方修改数据都能全盘同步)
+	# Pass the resource reference so changes stay synchronized across the UI.
 	var drag_data = {
 		"type": "file_item",
-		"file_item": file_data,      # 统一使用 file_item 供外部提取
-		"file_resource": file_data,  # 兼容旧字段
+		"file_item": file_data,      # Primary key used by consumers.
+		"file_resource": file_data,  # Legacy compatibility key.
 		"source_node": self,
 		"from_location": file_data.stored_location if "stored_location" in file_data else ""
 	}

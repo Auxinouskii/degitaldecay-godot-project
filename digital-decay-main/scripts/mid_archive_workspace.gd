@@ -1,21 +1,29 @@
 extends PanelContainer
 
+const DROP_ZONE_BACKGROUND = preload("res://assets/final/screens/midpanel_og.png")
+const FILE_INSPECTOR_BACKGROUND = preload("res://assets/final/screens/midpanel/midpanel_filebase.png")
+
 @onready var drop_zone_ui = $DropZoneUI
 @onready var inspector_ui = $InspectorUI
-@onready var file_title_label = $InspectorUI/FileTitleLabel
-@onready var file_info_label = $InspectorUI/FileInfoLabel
+@onready var file_icon: TextureRect = $InspectorUI/FileIcon
+@onready var file_name_value: Label = $InspectorUI/FileNameValue
+@onready var file_subject_value: Label = $InspectorUI/FileSubjectValue
+@onready var file_size_value: Label = $InspectorUI/FileSizeValue
+@onready var file_created_value: Label = $InspectorUI/FileCreatedValue
+@onready var file_received_value: Label = $InspectorUI/FileReceivedValue
+@onready var file_description_label: Label = $InspectorUI/FileDescription
 
-# 按钮引用
-@onready var verify_button = %Verify
-@onready var backup_button: Button = $InspectorUI/ActionsGrid.get_node("Create Backup") as Button
-@onready var repair_button = %Repair
+# Button references.
+@onready var verify_button: TextureButton = %Verify
+@onready var backup_button: TextureButton = $InspectorUI/ActionsRowTop/CreateBackup
+@onready var repair_button: TextureButton = %Repair
 @onready var repair_dialog = %UACRepairDialog
 @onready var storage_dialog = %StorageDialog
-@onready var storage_button = %Storage
-@onready var delete_button: Button = $InspectorUI/ActionsGrid/Delete
+@onready var storage_button: TextureButton = %Storage
+@onready var delete_button: TextureButton = $InspectorUI/ActionsRowBottom/Delete
 @onready var delete_confirmation_dialog = %DeleteConfirmationDialog
 
-# 通用弹窗引用
+# Shared dialog references.
 @onready var progress_dialog: ActionProgressDialog = %AcceptDialog
 
 var current_inspecting_file: FileItem
@@ -29,7 +37,7 @@ func _ready():
 	if backup_button:
 		backup_button.pressed.connect(_on_backup_pressed)
 		
-	# 监听弹窗取消事件，恢复界面按钮禁用状态
+	# Restore button states when a dialog is canceled.
 	if progress_dialog:
 		progress_dialog.action_cancelled.connect(_on_action_cancelled)
 		
@@ -47,21 +55,30 @@ func _ready():
 		delete_button.pressed.connect(_on_delete_pressed)
 	if delete_confirmation_dialog:
 		delete_confirmation_dialog.confirmed.connect(_on_delete_confirmed)
+	for button in [verify_button, repair_button, backup_button, storage_button, delete_button]:
+		if button:
+			button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	if not GameCalendar.extreme_weather_rain_started.is_connected(_on_extreme_weather_rain_started):
+		GameCalendar.extreme_weather_rain_started.connect(_on_extreme_weather_rain_started)
 
 
 # --- DRAG AND DROP ---
 
 func _can_drop_data(_at_position: Vector2, data: Variant) -> bool:
-	return typeof(data) == TYPE_DICTIONARY and data.get("type") == "file_item"
+	if typeof(data) != TYPE_DICTIONARY or data.get("type") != "file_item":
+		return false
+	return not GameCalendar.is_storage_unavailable_due_to_weather(str(data.get("from_location", "")))
 
 func _drop_data(_at_position: Vector2, data: Variant) -> void:
+	if current_inspecting_file and GameCalendar.is_storage_unavailable_due_to_weather(current_inspecting_file.stored_location):
+		return
 	var file: FileItem = data.get("file_resource")
 	if file == null: return
 	var previous_file = current_inspecting_file
 	var source_location: String = data.get("from_location", "")
 	var right_storage_panel = get_node_or_null("../../RightPanel/StorageNetworkPanel")
 	
-	# 返回上一个仍未存储的文件，并从左侧待处理列表移除新文件。
+	# Return the previous unstored file and remove the new file from incoming items.
 	FileManager.replace_workspace_file(previous_file, file)
 	
 	var source_node = data.get("source_node")
@@ -78,26 +95,27 @@ func _drop_data(_at_position: Vector2, data: Variant) -> void:
 
 func load_file_to_inspector(file: FileItem):
 	current_inspecting_file = file
+	var file_base_skin = StyleBoxTexture.new()
+	file_base_skin.texture = FILE_INSPECTOR_BACKGROUND
+	add_theme_stylebox_override("panel", file_base_skin)
 	drop_zone_ui.hide()
 	inspector_ui.show()
-	
-	if file_title_label:
-		file_title_label.text = "File: " + file.title
-		
 	_update_display_info()
 
 func _update_display_info():
-	if current_inspecting_file == null or file_info_label == null: return
+	if current_inspecting_file == null:
+		return
 	
 	var file = current_inspecting_file
-	if file.is_verified:
-		file_info_label.text = _format_verify_report(file)
-	else:
-		file_info_label.text = "Name: %s\nType: %s\nSize: %s\nCreated: %s\nReceived: Day %d\nDescription: %s" % [
-			file.title, file.file_type, file.get_formatted_size(), file.created_date, file.day_received, file.content_description
-		]
+	file_icon.texture = file.icon_texture
+	file_name_value.text = file.title
+	file_subject_value.text = file.subject if not file.subject.is_empty() else file.file_type.capitalize()
+	file_size_value.text = file.get_formatted_size()
+	file_created_value.text = file.created_date if not file.created_date.is_empty() else "—"
+	file_received_value.text = "Day %d" % file.day_received
+	file_description_label.text = file.content_description
 
-# --- 1. VERIFY 按钮逻辑 ---
+# --- 1. Verify button handling ---
 
 func _on_verify_pressed():
 	if current_inspecting_file == null or progress_dialog == null:
@@ -112,15 +130,17 @@ func _on_verify_pressed():
 		"Verifying integrity and sector consistency...\nPlease wait.",
 		file.size_in_bytes,
 		func() -> String:
-			# 1. 后台更新数据
+			# 1. Update the data in the background.
 			if not file.is_verified:
 				file.initialize_verification(GameCalendar.current_day)
 			else:
 				file.last_verified_day = GameCalendar.current_day
+			file.is_virus_revealed = file.is_virus
+			progress_dialog.set_virus_warning(file.is_virus)
 				
 			_set_all_buttons_disabled(false)
 			
-			# 2. 不更新 Workspace 上的 file_info_label，直接返回结果由弹窗呈现
+			# 2. Leave the workspace label unchanged; display the result in the dialog.
 			return _format_verify_report(file)
 	)
 
@@ -136,9 +156,22 @@ func _on_backup_completed(file: FileItem):
 func _on_action_cancelled(_task_id: String):
 	_set_all_buttons_disabled(false)
 
+func _on_extreme_weather_rain_started(_event_day: int) -> void:
+	if current_inspecting_file == null:
+		return
+	if progress_dialog and progress_dialog.is_running and progress_dialog.current_task_id == "verify":
+		progress_dialog.cancel_current_task()
+		current_inspecting_file.apply_corruption(30.0)
+		_update_display_info()
+	if current_inspecting_file:
+		_update_display_info()
+
 func _set_all_buttons_disabled(disabled: bool):
 	if verify_button: verify_button.disabled = disabled
-	# if backup_button: backup_button.disabled = disabled
+	if repair_button: repair_button.disabled = disabled
+	if backup_button: backup_button.disabled = disabled
+	if storage_button: storage_button.disabled = disabled
+	if delete_button: delete_button.disabled = disabled
 
 func _format_verify_report(file: FileItem) -> String:
 	return """%s
@@ -151,19 +184,22 @@ Last Verified: Day %d""" % [
 
 func reset_to_drop_zone():
 	current_inspecting_file = null
+	var drop_zone_skin = StyleBoxTexture.new()
+	drop_zone_skin.texture = DROP_ZONE_BACKGROUND
+	add_theme_stylebox_override("panel", drop_zone_skin)
 	if inspector_ui: inspector_ui.hide()
 	if drop_zone_ui: drop_zone_ui.show()
 
-# 点击 Repair 按钮发起 UAC 弹窗
+# Open the UAC dialog when Repair is pressed.
 func _on_repair_pressed():
 	if current_inspecting_file == null or repair_dialog == null:
 		return
 		
 	repair_dialog.open_uac_dialog(current_inspecting_file)
 
-# 修复完成后的主界面逻辑回调
+# Handle the workspace after repair completes.
 func _on_repair_finished(file: FileItem, _status: String):
-	# 刷新当前检查面板上显示的文本/风险状态
+	# Refresh the current inspector text and risk state.
 	if current_inspecting_file == file:
 		_update_display_info()
 		
@@ -171,9 +207,9 @@ func _on_storage_button_pressed():
 	if current_inspecting_file:
 		storage_dialog.open_storage_dialog(current_inspecting_file)
 		
-# 完成存入后的通知
+# Handle a completed storage operation.
 func _on_storage_completed(file: FileItem, target_drive_type: String):
-	# 通知右侧 StoragePanel 把文件添加进对应 drive 的列表里
+	# Tell StoragePanel to add the file to the destination drive's list.
 	var right_panel = get_node_or_null("../../RightPanel/StorageNetworkPanel")
 	if right_panel:
 		right_panel.add_file_to_drive(target_drive_type, file)

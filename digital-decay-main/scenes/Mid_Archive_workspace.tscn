@@ -1,4 +1,4 @@
-[gd_scene load_steps=7 format=3 uid="uid://ypakjx4wd2fn"]
+[gd_scene load_steps=12 format=3 uid="uid://ypakjx4wd2fn"]
 
 [ext_resource type="Script" uid="uid://1r1j0kujt0fk" path="res://scripts/mid_archive_workspace.gd" id="1_xdt7v"]
 [ext_resource type="Texture2D" uid="uid://ccvm5xb3vc44e" path="res://assets/downarror.png" id="2_87gbf"]
@@ -6,6 +6,11 @@
 [ext_resource type="PackedScene" uid="uid://dnt2jvjoxwcqp" path="res://scenes/UAC_Repair_Dialog.tscn" id="4_hrg7c"]
 [ext_resource type="PackedScene" uid="uid://dwxtxsdntlun7" path="res://scenes/storage_dialog.tscn" id="5_84fuf"]
 [ext_resource type="PackedScene" path="res://scenes/Delete_Confirmation_Dialog.tscn" id="6_delete"]
+[ext_resource type="Texture2D" path="res://assets/final/screens/midpanel/Verify.png" id="7_verify_button"]
+[ext_resource type="Texture2D" path="res://assets/final/screens/midpanel/Repair.png" id="8_repair_button"]
+[ext_resource type="Texture2D" path="res://assets/final/screens/midpanel/CreateBackup.png" id="9_backup_button"]
+[ext_resource type="Texture2D" path="res://assets/final/screens/midpanel/Storage.png" id="10_storage_button"]
+[ext_resource type="Texture2D" path="res://assets/final/screens/midpanel/Delete.png" id="11_delete_button"]
 
 [node name="ArchiveWorkspace" type="PanelContainer"]
 anchors_preset = 15
@@ -21,6 +26,7 @@ size_flags_horizontal = 4
 size_flags_vertical = 4
 
 [node name="Icon" type="TextureRect" parent="DropZoneUI"]
+visible = false
 layout_mode = 1
 anchors_preset = 8
 anchor_left = 0.5
@@ -38,6 +44,7 @@ mouse_filter = 2
 texture = ExtResource("2_87gbf")
 
 [node name="DropTextLabel" type="Label" parent="DropZoneUI"]
+visible = false
 layout_mode = 1
 anchors_preset = 8
 anchor_left = 0.5
@@ -53,57 +60,198 @@ grow_vertical = 2
 text = "Drop Archive Here"
 horizontal_alignment = 1
 
-[node name="InspectorUI" type="VBoxContainer" parent="."]
+[node name="InspectorUI" type="Control" parent="."]
 visible = false
-layout_mode = 2
-size_flags_horizontal = 4
-size_flags_vertical = 4
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 1
 
-[node name="FileTitleLabel" type="Label" parent="InspectorUI"]
-layout_mode = 2
+[node name="FileIcon" type="TextureRect" parent="InspectorUI"]
+layout_mode = 1
+anchor_left = 0.055
+anchor_top = 0.125
+anchor_right = 0.30
+anchor_bottom = 0.44
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 5
 
-[node name="FileInfoLabel" type="Label" parent="InspectorUI"]
-layout_mode = 2
+[node name="FileNameValue" type="Label" parent="InspectorUI"]
+layout_mode = 1
+anchor_left = 0.53
+anchor_top = 0.15
+anchor_right = 0.96
+anchor_bottom = 0.20
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_font_sizes/font_size = 20
+vertical_alignment = 1
 
-[node name="ActionsGrid" type="GridContainer" parent="InspectorUI"]
-layout_mode = 2
+[node name="FileSubjectValue" type="Label" parent="InspectorUI"]
+layout_mode = 1
+anchor_left = 0.53
+anchor_top = 0.205
+anchor_right = 0.96
+anchor_bottom = 0.255
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_font_sizes/font_size = 20
+vertical_alignment = 1
 
-[node name="Verify" type="Button" parent="InspectorUI/ActionsGrid"]
+[node name="FileSizeValue" type="Label" parent="InspectorUI"]
+layout_mode = 1
+anchor_left = 0.53
+anchor_top = 0.26
+anchor_right = 0.96
+anchor_bottom = 0.31
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_font_sizes/font_size = 20
+vertical_alignment = 1
+
+[node name="FileCreatedValue" type="Label" parent="InspectorUI"]
+layout_mode = 1
+anchor_left = 0.53
+anchor_top = 0.315
+anchor_right = 0.96
+anchor_bottom = 0.365
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_font_sizes/font_size = 20
+vertical_alignment = 1
+
+[node name="FileReceivedValue" type="Label" parent="InspectorUI"]
+layout_mode = 1
+anchor_left = 0.53
+anchor_top = 0.37
+anchor_right = 0.96
+anchor_bottom = 0.42
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_font_sizes/font_size = 20
+vertical_alignment = 1
+
+[node name="FileDescription" type="Label" parent="InspectorUI"]
+layout_mode = 1
+anchor_left = 0.06
+anchor_top = 0.485
+anchor_right = 0.94
+anchor_bottom = 0.625
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_font_sizes/font_size = 19
+autowrap_mode = 3
+vertical_alignment = 0
+
+[node name="ActionsRowTop" type="HBoxContainer" parent="InspectorUI"]
+layout_mode = 1
+anchor_left = 0.06
+anchor_top = 0.73
+anchor_right = 0.95
+anchor_bottom = 0.83
+theme_override_constants/separation = 36
+
+[node name="Verify" type="TextureButton" parent="InspectorUI/ActionsRowTop"]
 unique_name_in_owner = true
 layout_mode = 2
-text = "Verify"
+size_flags_horizontal = 3
+size_flags_vertical = 3
+texture_normal = ExtResource("7_verify_button")
+texture_hover = ExtResource("7_verify_button")
+texture_pressed = ExtResource("7_verify_button")
+texture_focused = ExtResource("7_verify_button")
+ignore_texture_size = true
+stretch_mode = 0
 
-[node name="Repair" type="Button" parent="InspectorUI/ActionsGrid"]
+[node name="Repair" type="TextureButton" parent="InspectorUI/ActionsRowTop"]
 unique_name_in_owner = true
 layout_mode = 2
-text = "Repair"
+size_flags_horizontal = 3
+size_flags_vertical = 3
+texture_normal = ExtResource("8_repair_button")
+texture_hover = ExtResource("8_repair_button")
+texture_pressed = ExtResource("8_repair_button")
+texture_focused = ExtResource("8_repair_button")
+ignore_texture_size = true
+stretch_mode = 0
 
-[node name="Create Backup" type="Button" parent="InspectorUI/ActionsGrid"]
-layout_mode = 2
-text = "Create Backup
-"
-
-[node name="Delete" type="Button" parent="InspectorUI/ActionsGrid"]
-layout_mode = 2
-text = "Delete"
-
-[node name="Storage" type="Button" parent="InspectorUI/ActionsGrid"]
+[node name="CreateBackup" type="TextureButton" parent="InspectorUI/ActionsRowTop"]
 unique_name_in_owner = true
 layout_mode = 2
-text = "Storage"
+size_flags_horizontal = 3
+size_flags_vertical = 3
+texture_normal = ExtResource("9_backup_button")
+texture_hover = ExtResource("9_backup_button")
+texture_pressed = ExtResource("9_backup_button")
+texture_focused = ExtResource("9_backup_button")
+ignore_texture_size = true
+stretch_mode = 0
 
-[node name="AcceptDialog" parent="." instance=ExtResource("3_qu033")]
+[node name="ActionsRowBottom" type="HBoxContainer" parent="InspectorUI"]
+layout_mode = 1
+anchor_left = 0.22
+anchor_top = 0.855
+anchor_right = 0.78
+anchor_bottom = 0.955
+theme_override_constants/separation = 36
+
+[node name="Storage" type="TextureButton" parent="InspectorUI/ActionsRowBottom"]
 unique_name_in_owner = true
 layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+texture_normal = ExtResource("10_storage_button")
+texture_hover = ExtResource("10_storage_button")
+texture_pressed = ExtResource("10_storage_button")
+texture_focused = ExtResource("10_storage_button")
+ignore_texture_size = true
+stretch_mode = 0
 
-[node name="UACRepairDialog" parent="." instance=ExtResource("4_hrg7c")]
+[node name="Delete" type="TextureButton" parent="InspectorUI/ActionsRowBottom"]
 unique_name_in_owner = true
 layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+texture_normal = ExtResource("11_delete_button")
+texture_hover = ExtResource("11_delete_button")
+texture_pressed = ExtResource("11_delete_button")
+texture_focused = ExtResource("11_delete_button")
+ignore_texture_size = true
+stretch_mode = 0
 
-[node name="StorageDialog" parent="." instance=ExtResource("5_84fuf")]
-unique_name_in_owner = true
-layout_mode = 2
+[node name="WorkspaceModalLayer" type="CanvasLayer" parent="."]
+layer = 50
 
-[node name="DeleteConfirmationDialog" parent="." instance=ExtResource("6_delete")]
+[node name="AcceptDialog" parent="WorkspaceModalLayer" instance=ExtResource("3_qu033")]
 unique_name_in_owner = true
-layout_mode = 2
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="UACRepairDialog" parent="WorkspaceModalLayer" instance=ExtResource("4_hrg7c")]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="StorageDialog" parent="WorkspaceModalLayer" instance=ExtResource("5_84fuf")]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="DeleteConfirmationDialog" parent="WorkspaceModalLayer" instance=ExtResource("6_delete")]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2

@@ -22,14 +22,14 @@ var archived_history: Array[FileItem] = []
 
 # Sample file names and types for simulation
 const SAMPLE_FILES = [
-	{"name": "research_paper_1998", "type": "pdf", "min_mb": 10, "max_mb": 50},
-	{"name": "Rainfall_Recording_2306", "type": "mp3", "min_mb": 1, "max_mb": 10},
-	{"name": "newsbroadcast_20050721", "type": "mov", "min_mb": 500, "max_mb": 2048},
-	{"name": "Parliament_record_205", "type": "zip", "min_mb": 15, "max_mb": 100},
-	{"name": "cityscape_photo_2010", "type": "jpg", "min_mb": 2, "max_mb": 8},
-	{"name": "financial_audit_v2", "type": "pdf", "min_mb": 5, "max_mb": 20},
-	{"name": "system_log_archive", "type": "log", "min_mb": 1, "max_mb": 5},
-	{"name": "satellite_image_raw", "type": "png", "min_mb": 100, "max_mb": 800}
+	{"name": "research_paper_1998", "type": "pdf", "subject": "Science/Technology", "min_mb": 10, "max_mb": 50},
+	{"name": "Rainfall_Recording_2306", "type": "mp3", "subject": "Audio Recording", "min_mb": 1, "max_mb": 10},
+	{"name": "newsbroadcast_20050721", "type": "mov", "subject": "News/Media", "min_mb": 500, "max_mb": 2048},
+	{"name": "Parliament_record_205", "type": "zip", "subject": "Government Records", "min_mb": 15, "max_mb": 100},
+	{"name": "cityscape_photo_2010", "type": "jpg", "subject": "Photography", "min_mb": 2, "max_mb": 8},
+	{"name": "financial_audit_v2", "type": "pdf", "subject": "Finance", "min_mb": 5, "max_mb": 20},
+	{"name": "system_log_archive", "type": "log", "subject": "System Record", "min_mb": 1, "max_mb": 5},
+	{"name": "satellite_image_raw", "type": "png", "subject": "Science/Technology", "min_mb": 100, "max_mb": 800}
 ]
 
 const ICON_DOCUMENT = preload("res://assets/final/file_document.png")
@@ -61,13 +61,14 @@ func _ready():
 
 ## Called daily: Generates N new files linked to current_day
 func generate_daily_files(count: int = 6, current_day: int = 1):
-	
+	var virus_file_index: int = randi_range(0, count - 1) if current_day == 4 and count > 0 else -1
 	for i in range(count):
 		var sample = SAMPLE_FILES.pick_random()
 		var file = FileItem.new()
 		file.id = "file_" + str(Time.get_ticks_msec()) + "_" + str(i)
 		file.title = sample["name"] + "." + sample["type"]
 		file.file_type = sample["type"]
+		file.subject = sample["subject"]
 		file.icon_texture = _get_file_icon(file.file_type)
 		
 		# Randomly generate MB size and convert to bytes
@@ -82,6 +83,7 @@ func generate_daily_files(count: int = 6, current_day: int = 1):
 		
 		# Link with current game calendar day
 		file.day_received = current_day
+		file.is_virus = i == virus_file_index
 		
 		# Content description associated with file name
 		file.content_description = "Archive system record regarding " + sample["name"] + "."
@@ -93,10 +95,26 @@ func generate_daily_files(count: int = 6, current_day: int = 1):
 	# Emit signal to notify UI refresh
 	emit_signal("pending_files_updated", pending_files)
 	
-## 每天更新所有已注册文件的自然衰减
+## Apply daily natural degradation to every registered file.
 func apply_daily_file_decay():
 	for file in registered_files:
 		file.update_daily_decay()
+
+## Scan the files currently stored in drives and return the issues found.
+func run_full_storage_scan(files_to_scan: Array[FileItem], current_day: int) -> Dictionary:
+	var results = {"files": files_to_scan.size(), "corrupted": 0, "outdated": 0, "malicious": 0}
+	for file in files_to_scan:
+		if not file.is_verified:
+			file.initialize_verification(current_day)
+		else:
+			file.last_verified_day = current_day
+		if file.is_corrupted or file.integrity < 75.0:
+			results["corrupted"] += 1
+		if file.format_status == "Outdated":
+			results["outdated"] += 1
+		if file.is_malicious:
+			results["malicious"] += 1
+	return results
 
 ## Generate End of Day Report
 func generate_end_of_day_report(current_day: int) -> FileItem:
@@ -104,6 +122,7 @@ func generate_end_of_day_report(current_day: int) -> FileItem:
 	report.id = "report_eod_" + str(current_day)
 	report.title = "EOD_Report_Day_%d.log" % current_day
 	report.file_type = "log"
+	report.subject = "System Report"
 	report.icon_texture = _get_file_icon(report.file_type)
 	report.size_in_bytes = randi_range(1024, 50000)
 	report.created_date = Time.get_date_string_from_system()
@@ -119,6 +138,7 @@ func generate_end_of_week_report(current_week: int, current_day: int) -> FileIte
 	report.id = "report_eow_" + str(current_week)
 	report.title = "EOW_Summary_Week_%d.log" % current_week
 	report.file_type = "log"
+	report.subject = "System Report"
 	report.icon_texture = _get_file_icon(report.file_type)
 	report.size_in_bytes = randi_range(50000, 500000)
 	report.created_date = Time.get_date_string_from_system()
@@ -128,31 +148,33 @@ func generate_end_of_week_report(current_week: int, current_day: int) -> FileIte
 	registered_files.append(report)
 	return report
 
-## 玩家确认存储文件到介质时调用
+## Called when the player confirms storing a file on a drive.
 func store_file(file: FileItem, storage_id: String) -> bool:
+	if file == null or GameCalendar.is_storage_unavailable_due_to_weather(storage_id) or GameCalendar.is_storage_unavailable_due_to_weather(file.stored_location):
+		return false
 	var previous_location = file.stored_location
 
-	# 1. 记录存储位置
+	# 1. Record the storage location.
 	file.stored_location = storage_id
 	
-	# 2. 从未处理列表中移除，加入本周库
+	# 2. Remove the file from incoming items and add it to this week's archive.
 	if pending_files.has(file):
 		pending_files.erase(file)
 		
 	if not weekly_library.has(file):
 		weekly_library.append(file)
 	
-	# 3. 通知 UI 刷新；已存储的文件改盘时从原盘移到新盘。
+	# 3. Notify the UI. Move an already-stored file from its old drive to the new one.
 	if not previous_location.is_empty() and previous_location != storage_id:
 		emit_signal("file_moved", file, previous_location, storage_id)
 	else:
 		emit_signal("file_stored", file, storage_id)
 	emit_signal("pending_files_updated", pending_files)
 	
-	print("[FileManager] 文件已成功存入介质: ", storage_id, " | 文件名: ", file.title)
+	print("[FileManager] File stored successfully: ", storage_id, " | Filename: ", file.title)
 	return true
 
-## 更新左侧待处理列表：新文件进入工作区，旧文件若仍未存储则返回左侧。
+## Update incoming files when a new file enters the workspace; return any unstored file.
 func replace_workspace_file(previous_file: FileItem, new_file: FileItem):
 	var files_changed = false
 
@@ -185,11 +207,13 @@ func delete_file(file: FileItem) -> bool:
 
 	emit_signal("pending_files_updated", pending_files)
 	emit_signal("file_deleted", file)
-	print("[FileManager] 文件已永久删除: ", file.title)
+	print("[FileManager] File permanently deleted: ", file.title)
 	return true
 
 ## Create an independent stored copy without moving the original file.
 func create_backup(file: FileItem, storage_id: String) -> bool:
+	if file == null or GameCalendar.is_storage_unavailable_due_to_weather(storage_id) or GameCalendar.is_storage_unavailable_due_to_weather(file.stored_location):
+		return false
 	if file == null or not registered_files.has(file):
 		return false
 
@@ -207,10 +231,11 @@ func create_backup(file: FileItem, storage_id: String) -> bool:
 		backup_copy.title = file.title + backup_suffix
 	backup_copy.backups = 0
 	backup_copy.stored_location = storage_id
+	backup_copy.is_virus_revealed = false
 	registered_files.append(backup_copy)
 
 	emit_signal("backup_created", file, backup_copy, storage_id)
-	print("[FileManager] 已创建备份: ", backup_copy.title, " | 介质: ", storage_id)
+	print("[FileManager] Backup created: ", backup_copy.title, " | Drive: ", storage_id)
 	return true
 	
 ## Archive cleanup called at the end of the week
